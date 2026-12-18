@@ -1,0 +1,274 @@
+{
+  "conformance_gui_cw_docscan": {
+    "out": "tests/gui/cwdocscan/cwdocscan.out",
+    "src": "tests/gui/cwdocscan/cwdocscan_test.zan",
+    "work": "tests/gui/cwdocscan"
+  },
+  "conformance_gui_cw_publish_handlers": {
+    "flags": [
+      "--publish",
+      "--subsystem",
+      "console",
+      "--embed",
+      "@root/tests/gui/cwpublish/src/PubCw.html=publish-fixture/child/PubCw.html"
+    ],
+    "out": "tests/gui/cwpublish/cwpublish.out",
+    "src": "tests/gui/cwpublish/cwpublish_test.zan",
+    "work": "build/cases/cwpublish_cwd"
+  },
+  "conformance_gui_design_alert": {
+    "flags": [
+      "--embed",
+      "tests/gui/design_alert.html"
+    ],
+    "out": "tests/conformance/gui_design_alert.out",
+    "src": "tests/gui/design_alert_test.zan"
+  },
+  "conformance_gui_design_form_size": {
+    "flags": [
+      "--embed",
+      "tests/gui/design_form_size_large.html",
+      "--embed",
+      "tests/gui/design_form_size_default.html",
+      "--embed",
+      "tests/gui/design_form_size_small.html"
+    ],
+    "out": "tests/conformance/gui_design_form_size.out",
+    "src": "tests/gui/design_form_size_test.zan"
+  },
+  "conformance_gui_design_label_name": {
+    "flags": [
+      "--embed",
+      "tests/gui/design_label_name.html"
+    ],
+    "out": "tests/conformance/gui_design_label_name.out",
+    "src": "tests/gui/design_label_name_test.zan"
+  },
+  "conformance_gui_docapp": {
+    "out": "tests/conformance/gui_docapp.out",
+    "src": "tests/gui/docapp_test.zan"
+  },
+  "conformance_gui_docapp_user_main": {
+    "out": "tests/conformance/gui_docapp_user_main.out",
+    "src": "tests/gui/docapp_user_main/UserMainWins.zan"
+  },
+  "conformance_gui_form_control": {
+    "flags": [
+      "--embed",
+      "tests/gui/form_control.html"
+    ],
+    "out": "tests/conformance/gui_form_control.out",
+    "src": "tests/gui/form_control_test.zan"
+  },
+  "conformance_gui_form_dynamic": {
+    "flags": [
+      "--embed",
+      "tests/gui/form_dynamic.html"
+    ],
+    "out": "tests/conformance/gui_form_dynamic.out",
+    "src": "tests/gui/form_dynamic_test.zan"
+  },
+  "conformance_gui_form_every_phase": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/gui/form_every_phase_test.out",
+    "src": "tests/gui/form_every_phase_test.zan"
+  },
+  "conformance_gui_form_explicit_publish": {
+    "flags": [
+      "--publish",
+      "--subsystem",
+      "console",
+      "--embed",
+      "@root/tests/gui/form_explicit_publish/main.html=publish-fixture/views/editor.html",
+      "--embed",
+      "@root/tests/gui/form_explicit_publish/actions.html=publish-fixture/fragments/actions.html"
+    ],
+    "out": "tests/gui/form_explicit_publish/publish.out",
+    "src": "tests/gui/form_explicit_publish/Program.zan",
+    "work": "build/cases/form_explicit_publish_cwd"
+  },
+  "conformance_gui_form_grid": {
+    "flags": [
+      "--embed",
+      "tests/gui/form_grid.html"
+    ],
+    "out": "tests/conformance/gui_form_grid.out",
+    "src": "tests/gui/form_grid_test.zan"
+  },
+  "conformance_gui_form_lifecycle": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/gui/form_lifecycle_test.out",
+    "src": "tests/gui/form_lifecycle_test.zan"
+  },
+  "conformance_gui_form_local_animation": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/gui/form_local_animation_test.out",
+    "src": "tests/gui/form_local_animation_test.zan"
+  },
+  "conformance_gui_form_static_publish": {
+    "flags": [
+      "--publish",
+      "--subsystem",
+      "console",
+      "--embed",
+      "@root/tests/gui/form_static_publish/window.html=static-fixture/views/window.html",
+      "--embed",
+      "@root/tests/gui/form_static_publish/actions.html=static-fixture/fragments/actions.html",
+      "--embed",
+      "@root/tests/gui/form_static_publish/bound.html=static-fixture/bound.html"
+    ],
+    "out": "tests/gui/form_static_publish/publish.out",
+    "src": "tests/gui/form_static_publish/Program.zan",
+    "work": "build/cases/form_static_publish_cwd"
+  },
+  "conformance_gui_html_event_equivalence": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/gui/html_event_equivalence_test.out",
+    "src": "tests/gui/html_event_equivalence_test.zan"
+  },
+  "conformance_gui_html_link": {
+    "flags": [
+      "--embed",
+      "tests/gui/html_link.html"
+    ],
+    "out": "tests/conformance/gui_html_link.out",
+    "src": "tests/gui/html_link_test.zan"
+  },
+  "conformance_gui_html_props_equivalence": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/gui/html_props_equivalence_test.out",
+    "src": "tests/gui/html_props_equivalence_test.zan"
+  },
+  "conformance_gui_html_runtime": {
+    "flags": [
+      "--embed",
+      "tests/gui/html_runtime.html"
+    ],
+    "out": "tests/conformance/gui_html_runtime.out",
+    "src": "tests/gui/html_runtime_test.zan"
+  },
+  "conformance_gui_html_runtime_cjk": {
+    "flags": [
+      "--embed",
+      "tests/gui/html_runtime_cjk.html"
+    ],
+    "out": "tests/conformance/gui_html_runtime_cjk.out",
+    "src": "tests/gui/html_runtime_cjk_test.zan"
+  },
+  "conformance_gui_html_scope": {
+    "flags": [
+      "--embed",
+      "tests/gui/html_scope.html",
+      "--embed",
+      "tests/gui/html_scope_b.html"
+    ],
+    "out": "tests/conformance/gui_html_scope.out",
+    "src": "tests/gui/html_scope_test.zan"
+  },
+  "conformance_gui_markup_typography_text": {
+    "out": "tests/conformance/gui_markup_typography_text.out",
+    "src": "tests/gui/markup_typography_text_test.zan"
+  },
+  "conformance_gui_partition_form_cast": {
+    "flags": [
+      "--no-check-leaks",
+      "-O2"
+    ],
+    "out": "tests/conformance/gui_partition_form_cast.out",
+    "src": "tests/gui/partition_cast/FormCreateCast.zan"
+  },
+  "diag_cw_bad_bindprop": {
+    "out": "tests/gui/cwdocscan/diag_bad_bindprop.out",
+    "rc": 1,
+    "src": "tests/gui/cwdocscan/rt/diag_bad_bindprop.zan",
+    "work": "tests/gui/cwdocscan"
+  },
+  "diag_cw_missing_handler": {
+    "out": "tests/gui/cwdocscan/diag_missing_handler.out",
+    "rc": 1,
+    "src": "tests/gui/cwdocscan/rt/diag_missing_handler.zan",
+    "work": "tests/gui/cwdocscan"
+  },
+  "diag_docapp_no_entry": {
+    "error": "undefined (reference to [`'](WinMain|main)'|symbol: (WinMain|main)([^a-zA-Z0-9_]|$))|\"_main\", referenced from:",
+    "src": "tests/gui/docapp_no_entry.zan"
+  },
+  "gui_declarative_html_modern_test": {
+    "arc": true,
+    "out": "tests/conformance/gui_declarative_html_modern_test.out",
+    "src": "tests/conformance/gui_declarative_html_modern_test.zan"
+  },
+  "gui_html_css_standard_test": {
+    "arc": true,
+    "out": "tests/conformance/gui_html_css_standard_test.out",
+    "src": "tests/conformance/gui_html_css_standard_test.zan"
+  },
+  "gui_html_dynamic": {
+    "arc": true,
+    "out": "tests/conformance/gui_html_dynamic.out",
+    "src": "tests/conformance/gui_html_dynamic.zan"
+  },
+  "gui_html_widget_shadow": {
+    "arc": true,
+    "out": "tests/conformance/gui_html_widget_shadow.out",
+    "src": "tests/conformance/gui_html_widget_shadow.zan"
+  },
+  "zanc2_gui_html_props_equivalence": {
+    "flags": [
+      "--subsystem",
+      "console"
+    ],
+    "out": "tests/gui/html_props_equivalence_test.out",
+    "src": "tests/gui/html_props_equivalence_test.zan"
+  }
+}
