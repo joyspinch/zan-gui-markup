@@ -4,7 +4,7 @@ Declarative HTML/CSS document parser, Form shell, and Navigation router for Zan.
 
 ## Local development
 
-Place this checkout at `packages/Zan.Gui.Markup` in your Zan project. The package manifest is [zan.pkg](zan.pkg) and the sources are under [src/](src/).
+Place this checkout at `.zan-packages/Zan.Gui.Markup` in your Zan project. The package manifest is [zan.pkg](zan.pkg) and the sources are under [src/](src/).
 
 Direct dependencies
 
