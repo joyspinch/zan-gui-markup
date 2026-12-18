@@ -3,6 +3,7 @@ using System.Threading;
 using Zan.Gui;
 namespace Zan.Gui.Markup.Forms;
 
+[ThreadSafe]
 internal class UiBackgroundJob<T> {
     public weak UiBackgroundScope scope;
     public weak App host;
@@ -81,6 +82,7 @@ internal class UiBackgroundErrorDelivery {
     }
 }
 
+[ThreadSafe]
 internal class UiBackgroundActionJob {
     public weak UiBackgroundScope scope;
     public weak App host;
@@ -163,7 +165,7 @@ public class UiBackgroundScope {
         this.host = app;
     }
 
-    public bool IsDisposed() { return this.disposed; }
+    public bool IsDisposed() { lock (this) { return this.disposed; } }
 
     public int ActiveCount() {
         lock (this) { return this.activeCount; }
