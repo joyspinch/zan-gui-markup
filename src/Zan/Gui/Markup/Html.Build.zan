@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using Zan.Json;
 using Zan.Gui.Markup;
 namespace Zan.Gui.Markup;
@@ -71,25 +72,28 @@ public partial class Html {
         if (opts == null) { return ""; }
         if (opts.IsString()) { return opts.AsString(""); }
         if (!opts.IsArray() || opts.Count() == 0) { return ""; }
-        string outp = "";
+        StringBuilder sb = new StringBuilder();
         for (int i = 0; i < opts.Count(); i = i + 1) {
-            outp = outp + (i > 0 ? "|" : "") + opts.At(i).AsString("");
+            if (i > 0) { sb.Append("|"); }
+            sb.Append(opts.At(i).AsString(""));
         }
-        return outp;
+        return sb.ToString();
     }
     public static string JsonGridSpec(JsonValue cols) {
         if (cols == null) { return ""; }
-        string spec = "";
+        StringBuilder sb = new StringBuilder();
         for (int i = 0; i < cols.Count(); i = i + 1) {
             JsonValue col = cols.At(i);
             if (col == null || !col.IsObject()) { continue; }
             string title = col.Str("title", "");
             if (title == "") { title = col.Str("field", ""); }
             if (title == "") { continue; }
-            spec = spec + (spec != "" ? "|" : "")
-                + Convert.ToString(col.Int("width", 100)) + "," + title;
+            if (sb.Length > 0) { sb.Append("|"); }
+            sb.Append(Convert.ToString(col.Int("width", 100)));
+            sb.Append(",");
+            sb.Append(title);
         }
-        return spec;
+        return sb.ToString();
     }
     public static Control Build(WDoc wd, WNode n, HtmlDoc doc, HtmlHandlers handlers) {
         Install();
