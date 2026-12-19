@@ -5,7 +5,7 @@ description = "Declarative HTML/CSS document parser, Form shell, and Navigation 
 author = "Zan Team"
 license = "MIT"
 generator = "zan-gui-aot"
-capabilities = ["Clipboard", "File", "Native", "Net", "Process", "Registry"]
+capabilities = ["Clipboard", "File", "Native", "Process"]
 
 [dependencies]
 Zan.Formats = { version = "^1.0.0", source = "github:joyspinch/zan-formats#main" }
