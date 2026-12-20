@@ -105,6 +105,17 @@ public class GuiAotGen {
             Environment.Exit(1);
         }
 
+        long metaSize = 0L;
+        try {
+            metaSize = File.GetSize64(metaPath);
+        } catch (Exception) {
+            metaSize = -1L;
+        }
+        if (metaSize < 0L || metaSize > 67108864L) {
+            diags.Error("G1000", metaPath, 1, 1, 1, "declarations metadata file exceeds 64 MiB limit or is unreadable", "");
+            diags.WriteJsonl(diagPath);
+            Environment.Exit(1);
+        }
         string metaText = File.ReadAllText(metaPath);
         JsonValue meta = JsonValue.Parse(metaText);
         if (meta == null || !meta.IsObject()) {
@@ -297,6 +308,15 @@ public class GuiAotGen {
                     GuiAotDiagBag.OffsetToLineCol(html, pos, out l, out c);
                     diags.Error("G1002", htmlPath, l, c, tagText.Length, "included HTML file not found: " + srcVal, "");
                 } else {
+                    long fragSize = 0L;
+                    try { fragSize = File.GetSize64(incPath); } catch (Exception) { fragSize = -1L; }
+                    if (fragSize < 0L || fragSize > 16777216L) {
+                        int l = 1; int c = 1;
+                        GuiAotDiagBag.OffsetToLineCol(html, pos, out l, out c);
+                        diags.Error("G1002", htmlPath, l, c, tagText.Length, "included HTML file exceeds 16 MiB limit or is unreadable: " + srcVal, "");
+                        i = gt + 1;
+                        continue;
+                    }
                     string frag = File.ReadAllText(incPath);
                     string incDir = Path.GetDirectoryName(Path.GetFullPath(incPath));
                     string cleanIncDir = incDir != null ? incDir.Replace("\\", "/") : baseDir;
@@ -728,6 +748,12 @@ public class GuiAotGen {
         if (!File.Exists(htmlPath)) {
             diags.Error("G1001", cls.SourceFile != "" ? cls.SourceFile : htmlPath, 1, 1, 1,
                 "HtmlView file not found: " + htmlPath, "check the path passed to [HtmlView(\"...\")]");
+            return;
+        }
+        long htmlSize = 0L;
+        try { htmlSize = File.GetSize64(htmlPath); } catch (Exception) { htmlSize = -1L; }
+        if (htmlSize < 0L || htmlSize > 16777216L) {
+            diags.Error("G1001", htmlPath, 1, 1, 1, "HTML view file exceeds 16 MiB limit or is unreadable: " + htmlPath, "");
             return;
         }
         string rawHtml = File.ReadAllText(htmlPath);
