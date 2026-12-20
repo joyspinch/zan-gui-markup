@@ -126,10 +126,18 @@ public static class HtmlDocs {
         }
     }
 
+    private const long MaxDocBytes = 16777216L;
+
     static string ReadText(string rel) {
         if (rel == null || rel == "") { return null; }
         try {
-            if (File.Exists(rel)) { return File.ReadAllText(rel); }
+            if (File.Exists(rel)) {
+                if (File.zan_embed_has(rel) == 0) {
+                    long sz = File.GetSize64(rel);
+                    if (sz < 0L || sz > HtmlDocs.MaxDocBytes) { return null; }
+                }
+                return File.ReadAllText(rel);
+            }
         } catch (Exception _ex) {
             // 读取文件异常回退到 null
         }
