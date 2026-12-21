@@ -3,7 +3,7 @@ namespace_root = "Zan.Gui.Markup"
 version = "1.0.0"
 description = "Declarative HTML/CSS document parser, Form shell, and Navigation router for Zan.Gui"
 author = "Zan Team"
-license = "MIT"
+license = "LicenseRef-Zan-MIT-Custom"
 generator = "zan-gui-aot"
 capabilities = ["Clipboard", "File", "Native", "Process"]
 
