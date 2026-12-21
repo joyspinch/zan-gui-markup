@@ -270,6 +270,8 @@ public partial class Form : WindowRoot {
         }
     }
     internal AppLoopRegistration hostLayoutRegistration;
+    private AppPreparationProof hostLayoutProofScratch;
+    private bool hostLayoutProofBusy;
     private bool HostLayoutCurrent(App a, AppLoopRegistration ticket, AppPreparationProof proof,
             int revision, int phase, long sequence, bool forInput) {
         Control root = a.rootControl;
@@ -282,23 +284,39 @@ public partial class Form : WindowRoot {
     internal bool SyncHostLayout(App a, bool forInput) {
         AppLoopRegistration ticket = hostLayoutRegistration;
         if (a != app || ticket == null || !a.LiveLoopRegistration(ticket) || ticket.host != a) { return false; }
-        AppPreparationProof proof = new AppPreparationProof(ticket);
-        int revision = a.hostLayoutRevision;
-        int phase = a.inputPreparationTicket;
-        long sequence = a.window.EventSeq();
-        if (this.HasAotView()) {
-            this.SyncAotFromView();
-            this.SyncAotBindings();
+        bool claimScratch = !hostLayoutProofBusy;
+        AppPreparationProof proof;
+        if (claimScratch) {
+            hostLayoutProofBusy = true;
+            if (hostLayoutProofScratch == null) {
+                hostLayoutProofScratch = new AppPreparationProof(ticket);
+            } else {
+                hostLayoutProofScratch.Reset(ticket);
+            }
+            proof = hostLayoutProofScratch;
+        } else {
+            proof = new AppPreparationProof(ticket);
         }
-        if (!a.SyncModelHosts()) { return false; }
-        if (!HostLayoutCurrent(a, ticket, proof, revision, phase, sequence, forInput)) { return false; }
-        // Width-dependent children must measure against this frame's client area, even before first arrange.
-        int width = a.ClientWidth();
-        this.MeasureTree(a, width);
-        if (!HostLayoutCurrent(a, ticket, proof, revision, phase, sequence, forInput)) { return false; }
-        this.Arrange(a.ShapeOffX(), a.ContentTop() + a.ShapeOffY(),
-            width, a.ClientHeight() - a.ContentTop());
-        return HostLayoutCurrent(a, ticket, proof, revision, phase, sequence, forInput);
+        try {
+            int revision = a.hostLayoutRevision;
+            int phase = a.inputPreparationTicket;
+            long sequence = a.window.EventSeq();
+            if (this.HasAotView()) {
+                this.SyncAotFromView();
+                this.SyncAotBindings();
+            }
+            if (!a.SyncModelHosts()) { return false; }
+            if (!HostLayoutCurrent(a, ticket, proof, revision, phase, sequence, forInput)) { return false; }
+            // Width-dependent children must measure against this frame's client area, even before first arrange.
+            int width = a.ClientWidth();
+            this.MeasureTree(a, width);
+            if (!HostLayoutCurrent(a, ticket, proof, revision, phase, sequence, forInput)) { return false; }
+            this.Arrange(a.ShapeOffX(), a.ContentTop() + a.ShapeOffY(),
+                width, a.ClientHeight() - a.ContentTop());
+            return HostLayoutCurrent(a, ticket, proof, revision, phase, sequence, forInput);
+        } finally {
+            if (claimScratch) { hostLayoutProofBusy = false; }
+        }
     }
     private bool ContinueFormFrame(App a, AppLoopRegistration ticket, string boundary = "form") {
         if (app == a && hostLayoutRegistration == ticket && a.HostLayoutPrepared(ticket)) { return true; }
