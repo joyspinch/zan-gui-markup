@@ -421,7 +421,25 @@ public partial class Form : WindowRoot {
         App a = this.app;
         if (a != null) { a.SetOffscreenLayoutReuse(on); }
     }
-    private void WithOffscreenHost(Action<AppLoopRegistration> body) {
+    private FormHostLayout offscreenHostLayout;
+    private AppLoopRegistration offscreenHostTicket;
+    private void CaptureSnapshotTicket(App a, AppLoopRegistration ticket) {
+        a.snapshotInputSilenceDepth = a.snapshotInputSilenceDepth + 1;
+        try {
+            a.BeginSnapshotFrame();
+            if (a.PrepareStandardHostFrame()) {
+                this.RenderPreparedFrame(a);
+                if (this.ContinueFormFrame(a, ticket)) { a.RenderChrome(this.title); }
+                if (this.ContinueFormFrame(a, ticket)) { a.EndOffscreenFrame(); }
+            }
+        } catch (Exception error) {
+            a.AbortPreparationFrame();
+            throw error;
+        } finally {
+            a.snapshotInputSilenceDepth = a.snapshotInputSilenceDepth - 1;
+        }
+    }
+    private void RunWithOffscreenHost(Action<AppLoopRegistration> body, bool forSnapshot) {
         App a = this.app;
         if (a == null || !a.isRunning || a.window.GetHandle() != 0) { return; }
         AppLoopRegistration priorLayout = hostLayoutRegistration;
@@ -434,11 +452,17 @@ public partial class Form : WindowRoot {
             if (app == a && a.isRunning && hostLayoutRegistration == priorLayout
                     && priorLayout.active && priorLayout.generation == generation
                     && a.rootControl == priorRoot && a.inputRootGeneration == rootGeneration) {
-                body(priorLayout);
+                if (forSnapshot) {
+                    this.CaptureSnapshotTicket(a, priorLayout);
+                } else {
+                    body(priorLayout);
+                }
             }
             return;
         }
-        AppLoopRegistration ticket = a.RegisterLoopParticipant(this, new FormHostLayout(this));
+        if (offscreenHostLayout == null) { offscreenHostLayout = new FormHostLayout(this); }
+        AppLoopRegistration ticket = a.RegisterOrReuseLoopParticipant(this, offscreenHostLayout, offscreenHostTicket);
+        if (offscreenHostTicket == null) { offscreenHostTicket = ticket; }
         hostLayoutRegistration = ticket;
         int generation = ticket.generation;
         int rootGeneration = a.inputRootGeneration;
@@ -452,7 +476,11 @@ public partial class Form : WindowRoot {
             if (app == a && a.isRunning && hostLayoutRegistration == ticket
                     && ticket.active && ticket.generation == generation
                     && a.rootControl == scopeRoot && a.inputRootGeneration == rootGeneration) {
-                body(ticket);
+                if (forSnapshot) {
+                    this.CaptureSnapshotTicket(a, ticket);
+                } else {
+                    body(ticket);
+                }
             }
         } finally {
             bool ownsTicket = app == a && hostLayoutRegistration == ticket;
@@ -467,6 +495,9 @@ public partial class Form : WindowRoot {
                 a.SetRootControl(priorRoot);
             }
         }
+    }
+    private void WithOffscreenHost(Action<AppLoopRegistration> body) {
+        this.RunWithOffscreenHost(body, false);
     }
     private ControlInputHost offscreenInputHost;
     public void ProcessOffscreenInput(int kind, int x, int y, int button,
@@ -489,22 +520,7 @@ public partial class Form : WindowRoot {
     Canvas CaptureSnapshot() {
         App a = this.app;
         if (a == null) { return null; }
-        this.WithOffscreenHost((AppLoopRegistration ticket) => {
-            a.snapshotInputSilenceDepth = a.snapshotInputSilenceDepth + 1;
-            try {
-                a.BeginSnapshotFrame();
-                if (a.PrepareStandardHostFrame()) {
-                    this.RenderPreparedFrame(a);
-                    if (this.ContinueFormFrame(a, ticket)) { a.RenderChrome(this.title); }
-                    if (this.ContinueFormFrame(a, ticket)) { a.EndOffscreenFrame(); }
-                }
-            } catch (Exception error) {
-                a.AbortPreparationFrame();
-                throw error;
-            } finally {
-                a.snapshotInputSilenceDepth = a.snapshotInputSilenceDepth - 1;
-            }
-        });
+        this.RunWithOffscreenHost(null, true);
         return a.canvas;
     }
 }
