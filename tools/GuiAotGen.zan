@@ -1014,13 +1014,26 @@ public class GuiAotGen {
                 genOut.Append("        this.SyncAotBindings();\n");
             }
             genOut.Append("    }\n");
+            if (!cls.Methods.ContainsKey("Show")) {
+                genOut.Append("    public new void Show() {\n");
+                genOut.Append("        this.ShowAotCore();\n");
+                genOut.Append("    }\n");
+            }
+            if (!cls.Methods.ContainsKey("ShowOffscreen")) {
+                genOut.Append("    public new Form ShowOffscreen() {\n");
+                genOut.Append("        return this.ShowOffscreenAotCore();\n");
+                genOut.Append("    }\n");
+            }
+            if (!cls.Methods.ContainsKey("ShowDialog")) {
+                genOut.Append("    public new void ShowDialog() {\n");
+                genOut.Append("        this.ShowDialogAotCore();\n");
+                genOut.Append("    }\n");
+            }
             genOut.Append("    public void ShowAot() {\n");
-            genOut.Append("        this.MountAotForm(false);\n");
-            genOut.Append("        this.Run();\n");
+            genOut.Append("        this.ShowAotCore();\n");
             genOut.Append("    }\n");
             genOut.Append("    public Form ShowOffscreenAot() {\n");
-            genOut.Append("        this.MountAotForm(true);\n");
-            genOut.Append("        return this;\n");
+            genOut.Append("        return this.ShowOffscreenAotCore();\n");
             genOut.Append("    }\n");
         }
 

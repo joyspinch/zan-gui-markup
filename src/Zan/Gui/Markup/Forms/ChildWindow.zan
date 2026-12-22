@@ -91,6 +91,7 @@ public partial class ChildWindow : ChildWindowBase {
         }
         host.SetRootControl(root);
         host.SetChildMode(true);
+        host.SetReuseBackdropForeground(true);
         if (parent != null) {
             string parentSkin = parent.SkinName();
             if (parentSkin != "") {
@@ -231,46 +232,43 @@ public partial class ChildWindow : ChildWindowBase {
     }
     void RenderContent() {
         App frameHost = host;
-        try {
-            if (renderCb != null) {
-                renderCb();
-            } else {
-                if (frameHost == null) { return; }
-                // 隐藏/最小化的原生子窗不出帧；离屏宿主（无原生句柄）恒报不可见，照常出帧。
-                if (frameHost.window != null && frameHost.window.GetHandle() != 0
-                    && !frameHost.window.IsVisible()) { return; }
-                frameHost.SyncSurface();
-                frameHost.BeginFrame();
-                if (!frameHost.PrepareStandardHostFrame()) { return; }
-                AppLoopRegistration ticket = hostLayoutRegistration;
-                Control tree = root;
-                if (!ContinueChildFrame(frameHost, tree, ticket)) { return; }
-                if (frameHost.canvas != null) {
-                    if (frameHost.shapeMode != 0) {
-                        frameHost.RenderBackground(0, 0, frameHost.canvas.Width(),
-                            frameHost.canvas.Height(), 0);
-                    } else {
-                        frameHost.RenderBackground(0, 0, frameHost.canvas.Width(),
-                            frameHost.canvas.Height(), 0);
-                    }
-                    if (!ContinueChildFrame(frameHost, tree, ticket)) { return; }
-                }
-                if (tree != null) { tree.RenderTree(frameHost); }
-                if (!ContinueChildFrame(frameHost, tree, ticket)) { return; }
-                string caption = this.Title();
-                if (!ContinueChildFrame(frameHost, tree, ticket)) { return; }
-                frameHost.RenderChrome(caption);
-                if (!ContinueChildFrame(frameHost, tree, ticket)) { return; }
-                frameHost.PresentFrame();
-                if (!ContinueChildFrame(frameHost, tree, ticket)) { return; }
-                if (!frameHost.WriteBackModelHosts()) { frameHost.AbortPreparationFrame(); return; }
-                if (!ContinueChildFrame(frameHost, tree, ticket)) { return; }
+        if (renderCb != null) {
+            try { renderCb(); }
+            catch (Exception error) {
+                if (frameHost != null) { frameHost.AbortPreparationFrame(); }
+                throw error;
             }
-        } catch (Exception error) {
-            if (frameHost != null) { frameHost.AbortPreparationFrame(); }
-            throw error;
+            this.AfterFrame();
+            return;
         }
-        this.AfterFrame();
+        if (frameHost == null) { return; }
+        // 隐藏/最小化的原生子窗不出帧；离屏宿主（无原生句柄）恒报不可见，照常出帧。
+        if (frameHost.window != null && frameHost.window.GetHandle() != 0
+            && !frameHost.window.IsVisible()) { return; }
+        AppLoopRegistration ticket = hostLayoutRegistration;
+        Control tree = root;
+        bool painted = frameHost.SafeFrame(() => {
+            if (!this.ContinueChildFrame(frameHost, tree, ticket)) { return; }
+            if (frameHost.canvas != null) {
+                frameHost.RenderBackground(0, 0, frameHost.canvas.Width(),
+                    frameHost.canvas.Height(), 0);
+                if (!this.ContinueChildFrame(frameHost, tree, ticket)) { return; }
+            }
+            if (tree != null) {
+                frameHost.RenderFormContent(tree, frameHost.ContentTop());
+            }
+            if (!this.ContinueChildFrame(frameHost, tree, ticket)) { return; }
+            if (!frameHost.WriteBackModelHosts()) {
+                frameHost.AbortPreparationFrame();
+                return;
+            }
+            if (!this.ContinueChildFrame(frameHost, tree, ticket)) { return; }
+            string caption = this.Title();
+            if (!this.ContinueChildFrame(frameHost, tree, ticket)) { return; }
+            frameHost.RenderChrome(caption);
+            if (!this.ContinueChildFrame(frameHost, tree, ticket)) { return; }
+        }, ticket);
+        if (painted) { this.AfterFrame(); }
     }
     // 窗口开着且有帧要出（宿主标脏、Pending() 或动画时钟到期）时为 true。
     override bool NeedsRedraw() {
@@ -350,7 +348,6 @@ public partial class ChildWindow : ChildWindowBase {
             host.RequestRedraw();
             App parent = this.parentApp;
             if (parent != null) {
-                parent.RequestRedraw();
                 parent.Wake();
             }
         }

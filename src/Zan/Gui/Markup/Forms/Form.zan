@@ -154,7 +154,13 @@ public partial class Form : WindowRoot {
     Action exitHook;
     void OnExit(Action a) { exitHook = a; }
     FormTask Every(int ms, Action a) {
-        FormTask t = new FormTask(ms, a);
+        FormTask t = new FormTask(ms, a, true);
+        t.Schedule(app.nowMs + t.Period());
+        tasks.Add(t);
+        return t;
+    }
+    FormTask EveryQuiet(int ms, Action a) {
+        FormTask t = new FormTask(ms, a, false);
         t.Schedule(app.nowMs + t.Period());
         tasks.Add(t);
         return t;
@@ -168,7 +174,7 @@ public partial class Form : WindowRoot {
             if (now >= t.Due()) {
                 t.Fire();
                 t.Schedule(t.NextDue(now));
-                app.RequestRedraw();
+                if (t.Redraws()) { app.RequestRedraw(); }
             }
             int wait = t.Due() - now;
             if (wait < 0) { wait = 0; }

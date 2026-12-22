@@ -10,4 +10,8 @@ internal class ChildHostLayout : AppHostLayout {
         ChildWindow child = owner;
         return child != null && child.SyncHostLayout(app, forInput);
     }
+    internal override Control LayoutOwner() {
+        ChildWindow child = owner;
+        return child != null ? child.View() : null;
+    }
 }

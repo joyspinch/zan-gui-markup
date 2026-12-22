@@ -35,10 +35,25 @@ public partial class Form {
         return binder;
     }
 
+    protected void ShowAotCore() {
+        this.MountAotForm(false);
+        this.Run();
+    }
+
+    protected Form ShowOffscreenAotCore() {
+        this.MountAotForm(true);
+        return this;
+    }
+
+    protected void ShowDialogAotCore() {
+        this.MountAotForm(false);
+        this.Run();
+        this.RefreshDialogOwner();
+    }
+
     public void Show() {
         if (this.HasAotView()) {
-            this.MountAotForm(false);
-            this.Run();
+            this.ShowAotCore();
             return;
         }
         this.assembleDoc(false, Html.ParseComponent);
@@ -76,8 +91,7 @@ public partial class Form {
 
     public Form ShowOffscreen() {
         if (this.HasAotView()) {
-            this.MountAotForm(true);
-            return this;
+            return this.ShowOffscreenAotCore();
         }
         this.assembleDoc(true, Html.ParseComponent);
         return this;
@@ -102,9 +116,7 @@ public partial class Form {
 
     public void ShowDialog() {
         if (this.HasAotView()) {
-            this.MountAotForm(false);
-            this.Run();
-            this.RefreshDialogOwner();
+            this.ShowDialogAotCore();
             return;
         }
         this.ShowDialogDocument(Html.ParseComponent);
@@ -126,7 +138,7 @@ public partial class Form {
         this.RefreshDialogOwner();
     }
 
-    private void RefreshDialogOwner() {
+    protected void RefreshDialogOwner() {
         Form host = this.owner;
         if (host != null && host.app != null) {
             host.app.RequestRedraw();
