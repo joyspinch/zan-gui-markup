@@ -575,3 +575,7 @@ public partial class Html {
     static LinkNavigateFn linkNavigator;
     public static void SetLinkNavigator(LinkNavigateFn fn) { linkNavigator = fn; }
 }
+
+public delegate bool LinkNavigateFn(App app, string url);
+
+internal delegate HtmlDoc WindowDocumentLoader(string html);

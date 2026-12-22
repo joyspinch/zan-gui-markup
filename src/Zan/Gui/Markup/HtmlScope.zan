@@ -170,8 +170,20 @@ public class HtmlScope {
                 i = stop;
                 continue;
             }
-            cur = cur + piece.Substring(i, 1);
-            i = i + 1;
+            int seg = i;
+            while (i < n) {
+                int nc = piece[i] & 255;
+                if (nc == 32 || nc == 9 || nc == 13 || nc == 10 || nc == 62 || nc == 43
+                    || nc == 126 || nc == 123 || nc == 125 || nc == 59
+                    || nc == 40 || nc == 91 || nc == 34 || nc == 39) {
+                    break;
+                }
+                if (i + 1 < n && (nc == 47 && (piece[i + 1] & 255) == 42)) {
+                    break;
+                }
+                i = i + 1;
+            }
+            cur = cur + piece.Substring(seg, i - seg);
         }
         if (cur != "" || outp.Count == 0) { outp.Add(ScopeCompound(cur, zs)); }
         string s = "";

@@ -2,6 +2,10 @@ using System;
 using Zan.Json;
 using Zan.Gui;
 using Zan.Gui.Markup.Forms;
+using System.Threading;
+using System.Collections.Generic;
+using Zan.Gui.Backend;
+using Zan.Gui.Widget;
 namespace Zan.Gui.Markup.Navigation;
 
 // Nav 打开的副窗口：把路由的标题/尺寸钉到 ChildWindow 的虚约定上，
@@ -51,5 +55,28 @@ public class NavWindow : ChildWindow {
     // Navigate 的语义），不重建树。
     void Replay(JsonValue args) {
         if (rt != null && rt.enter != null) { rt.enter(this, args); }
+    }
+}
+
+// 导航进入处理器：路由打开 NavWindow 后回注参数。
+public delegate void NavEnterHandler(NavWindow win, JsonValue args);
+
+// 离页守卫：返回 true 放行导航，返回 false 拦截（如未保存表单确认）。
+public delegate bool NavLeaveGuard(string fromRoute, string toRoute);
+
+// 路由异步数据加载器：导航触发即并行执行，配合取消令牌避免切页后陈旧回填。
+public delegate JsonValue NavLoaderFn(JsonValue args, CancellationToken token);
+
+internal class GuiNavState {
+    internal List<NavRoute> routes;
+    internal List<NavWindow> openStack;
+    internal List<NavEmbed> embeds;
+
+    internal static GuiNavState Current() {
+        object existing = GuiHostState.NavState();
+        if (existing != null) { return (GuiNavState)existing; }
+        GuiNavState created = new GuiNavState();
+        GuiHostState.SetNavState(created);
+        return created;
     }
 }
