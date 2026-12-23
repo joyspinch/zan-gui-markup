@@ -1,6 +1,6 @@
 // ChildWindow 声明式装配回归（子窗正典：装配全在框架，窗代码零装载语句）：
 // 1) OpenHost 自动装载：DesignName 未覆写时按"类名 ↔ 同名 .html"——顶层
-//    裸名（FlatCw.html）与 src/Deep 嵌套递归（NestedCw.html，GetDirectories
+//    裸名（FlatCw.html）与 tests/gui/cwdocscan/src/Deep 嵌套递归（NestedCw.html，GetDirectories
 //    裸名口径须拼父路径）；窗代码里不调任何装载（EnsureDesign 是 private）；
 // 2) OnCreate 钩子：装载之后、宿主创建之前恰好调一次（时序同旧"先 Build
 //    再 OpenHost"）；ViewModel() 覆写换挂 JsonValue 模型（bind 走它、事件
