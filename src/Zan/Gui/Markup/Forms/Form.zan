@@ -159,12 +159,6 @@ public partial class Form : WindowRoot {
         tasks.Add(t);
         return t;
     }
-    FormTask EveryQuiet(int ms, Action a) {
-        FormTask t = new FormTask(ms, a, false);
-        t.Schedule(app.nowMs + t.Period());
-        tasks.Add(t);
-        return t;
-    }
     void PumpTasks() {
         if (tasks.Count == 0) { return; }
         int now = BackendWindow.GetTickMs();

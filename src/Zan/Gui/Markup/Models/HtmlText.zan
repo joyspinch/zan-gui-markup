@@ -23,32 +23,6 @@ public class HtmlText {
         if (key == "mouseleave" || key == "mouseout") { return "leave"; }
         return key;
     }
-    public static string EventName(string name) {
-        if (name == null) { return ""; }
-        int dot = name.IndexOf(".");
-        if (dot >= 0) { name = name.Substring(0, dot); }
-        string key = EventKey(name);
-        if (key == "doubleclick") { return "DoubleClick"; }
-        if (key == "rightclick") { return "RightClick"; }
-        if (key == "rightdoubleclick") { return "RightDoubleClick"; }
-        if (key == "mousedown") { return "MouseDown"; }
-        if (key == "mouseup") { return "MouseUp"; }
-        if (key == "keydown") { return "KeyDown"; }
-        if (key == "keyup") { return "KeyUp"; }
-        if (key == "keypress") { return "KeyPress"; }
-        if (key == "enter") { return "Enter"; }
-        if (key == "leave") { return "Leave"; }
-        List<string> parts = name.Split("-");
-        string result = "";
-        for (int i = 0; i < parts.Count; i = i + 1) {
-            string part = parts[i];
-            if (part.Length == 0) { continue; }
-            int first = part[0] & 255;
-            result = result + (first >= 97 && first <= 122
-                ? (char)(first - 32) + part.Substring(1) : part);
-        }
-        return result;
-    }
     public static string UnkebabKey(string s) {
         if (s == null) { return ""; }
         int dash = s.IndexOf("-");

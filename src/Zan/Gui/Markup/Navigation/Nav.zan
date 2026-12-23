@@ -78,13 +78,6 @@ public class Nav {
         if (r != null) { r.keepAlive = on; }
     }
 
-    // 配窗口尺寸（逻辑像素）。
-    static void SetWindowSize(string name, int width, int height) {
-        NavRoute r = Nav.Find(name);
-        if (r == null) { return; }
-        r.winW = width;
-        r.winH = height;
-    }
 
     // 查路由（未登记返回 null）。
     static NavRoute Find(string name) {
@@ -186,25 +179,7 @@ public class Nav {
         if (act >= 0) { Nav.EnsureEmbedPage(e, act); }
     }
 
-    // 解除标签条与路由出口的绑定，防止动态创建的 Tabs 及其页面长期驻留。
-    static void Unembed(Tabs tabs) {
-        List<NavEmbed> embeds = GuiNavState.Current().embeds;
-        if (embeds == null || tabs == null) { return; }
-        for (int i = embeds.Count - 1; i >= 0; i = i - 1) {
-            Tabs existing = embeds[i].tabs;
-            if (existing == null || existing == tabs) {
-                embeds.RemoveAt(i);
-            }
-        }
-    }
 
-    // 清空所有页内出口登记。
-    static void ClearEmbeds() {
-        List<NavEmbed> embeds = GuiNavState.Current().embeds;
-        if (embeds != null) {
-            embeds.Clear();
-        }
-    }
 
     // TabChanged 的统一处理：sender 即发起切换的出口。
     static void EmbedChanged(Control sender) {
