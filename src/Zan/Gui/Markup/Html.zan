@@ -242,8 +242,6 @@ public partial class Html {
             }
         }
         doc.root = built.Count > 0 ? built[0] : null;
-        doc.src = wd;
-        doc.built = built;
         return doc;
     }
     private static void AddDocumentText(Control c, string text) {
@@ -292,29 +290,6 @@ public partial class Html {
             }
         }
         return true;
-    }
-    public static void ProjectBody(Control host, HtmlDoc doc) {
-        Html.InstallDocument();
-        if (host == null || doc == null || doc.root == null
-            || doc.src == null || doc.built == null) { return; }
-        WDoc wd = doc.src;
-        if (wd.nodes.Count == 0) { return; }
-        WNode body = wd.nodes[0];
-        Control bodyCtl = doc.built[0];
-        List<Control> kids = new List<Control>();
-        for (int k = 0; k < body.items.Count; k = k + 1) {
-            WItem it = body.items[k];
-            if (it.kid < 0) {
-                if (host is Element) { ((Element)host).AddText(it.text); }
-                continue;
-            }
-            kids.Add(doc.built[it.kid]);
-        }
-        bodyCtl.RemoveAll();
-        if (kids.Count == 0) { return; }
-        for (int i = 0; i < kids.Count; i = i + 1) {
-            Html.AddChild(host, kids[i]);
-        }
     }
     public static bool HasSizeClass(string classes) {
         if (classes == null || classes == "") { return false; }
