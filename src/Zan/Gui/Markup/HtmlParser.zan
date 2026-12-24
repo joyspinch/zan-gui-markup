@@ -279,6 +279,29 @@ public class HtmlParser {
             }
             this.inHead = false;  // head 之外的其他标签：当正文
         }
+        if (doc.nodes.Count == 0 && name != "body") {
+            if (name == "style") {
+                if (!selfClose && st.Count < 512) { st.Add(HtmlParser.Frame(doc, 0 - 1, "style", 2)); }
+                return;
+            }
+            if (name == "title") {
+                if (!selfClose && st.Count < 512) { st.Add(HtmlParser.Frame(doc, 0 - 1, "title", 1)); }
+                return;
+            }
+            if (name == "script") {
+                if (!selfClose && st.Count < 512) { st.Add(HtmlParser.Frame(doc, 0 - 1, name, 3)); }
+                return;
+            }
+            if (name == "link") {
+                HtmlParser.AppendHeadNode(doc, name, an, av, "");
+                HtmlParser.LoadStylesheetLink(doc, an, av, baseDir);
+                return;
+            }
+            if (name == "meta" || name == "base") {
+                HtmlParser.AppendHeadNode(doc, name, an, av, "");
+                return;
+            }
+        }
         if (name == "body") {
             if (doc.nodes.Count > 0) { return; }  // 重复/迟到 body 忽略
             for (int hi = 0; hi < this.pendingHeadAttr.Count(); hi = hi + 1) {

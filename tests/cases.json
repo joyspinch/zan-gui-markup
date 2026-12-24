@@ -9,6 +9,11 @@
     "out": "tests/gui/cw_aot_scale_test.out",
     "src": "tests/gui/cw_aot_scale_test.zan"
   },
+  "conformance_gui_nested_comp_anim_scale": {
+    "arc": true,
+    "out": "tests/gui/nested_comp_anim_scale_test.out",
+    "src": "tests/gui/nested_comp_anim_scale_test.zan"
+  },
   "conformance_gui_cw_docscan": {
     "out": "tests/gui/cwdocscan/cwdocscan.out",
     "src": "tests/gui/cwdocscan/cwdocscan_test.zan",

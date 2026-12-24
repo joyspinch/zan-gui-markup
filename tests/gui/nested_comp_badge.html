@@ -1,0 +1,28 @@
+<style>
+@keyframes pulseGlow {
+    0% { opacity: 0.45; transform: translateY(0px); }
+    50% { opacity: 1.0; transform: translateY(-2px); }
+    100% { opacity: 0.45; transform: translateY(0px); }
+}
+.pill-box {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background-color: rgb(30, 64, 175);
+}
+.pill-box.anim-live {
+    animation: pulseGlow 400ms infinite;
+}
+.pill-box.tone-ok {
+    background-color: rgb(22, 101, 52);
+}
+.title {
+    color: rgb(125, 211, 252);
+    font-size: 12px;
+}
+</style>
+<div id="pillRoot" class="pill-box" :class="PillTone">
+    <label id="pillLbl" class="title" :text="LabelText"></label>
+</div>

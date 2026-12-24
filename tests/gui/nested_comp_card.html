@@ -1,0 +1,46 @@
+<style>
+.card-shell {
+    display: flex;
+    flex-direction: column;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background-color: rgb(30, 41, 59);
+    border: 1px solid rgb(51, 65, 85);
+    transition: background-color 180ms ease;
+}
+.card-shell:hover {
+    background-color: rgb(51, 65, 85);
+}
+.card-head {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+}
+.card-body {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+.title {
+    color: rgb(250, 204, 21);
+    font-size: 13px;
+}
+</style>
+<div id="shell" class="card-shell">
+    <div class="card-head">
+        <label id="cardTitleLbl" class="title" :text="CardTitle"></label>
+        <StatusPill id="badge" :label-text="BadgeText" :pill-tone="BadgeTone" />
+        <slot name="extra" />
+    </div>
+    <div id="bodyHost" class="card-body">
+        <slot />
+    </div>
+    <div class="card-foot">
+        <checkbox id="selChk" bind="Selected">选定</checkbox>
+        <button id="actBtn" @click="OnFireAction">触发</button>
+        <slot name="footer"><label id="defaultFootLbl">默认页脚</label></slot>
+    </div>
+</div>

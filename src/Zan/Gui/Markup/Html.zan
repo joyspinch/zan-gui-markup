@@ -706,6 +706,7 @@ public partial class Html {
             el.baseClass = src.baseClass;
             el.handlerArg = src.handlerArg;
             el.slotName = src.slotName;
+            el.bindMount = src.bindMount;
             for (int ei = 0; ei < src.events.Count; ei = ei + 1) {
                 el.SetHandler(src.events[ei].key, src.events[ei].val);
             }
@@ -754,6 +755,7 @@ public partial class Html {
         n.baseClass = c.baseClass;
         n.handlerArg = c.handlerArg;
         n.slotName = c.slotName;
+        n.bindMount = c.bindMount;
         for (int ei = 0; ei < c.events.Count; ei = ei + 1) {
             n.SetHandler(c.events[ei].key, c.events[ei].val);
         }

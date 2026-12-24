@@ -1,0 +1,85 @@
+<style>
+.dash-root {
+    display: flex;
+    flex-direction: column;
+    width: 1280px;
+    height: 800px;
+    padding: 12px;
+    background-color: rgb(15, 23, 42);
+    gap: 8px;
+}
+.top-bar {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    height: 36px;
+}
+.bottom-bar {
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    height: 36px;
+}
+.featured-row {
+    display: flex;
+    flex-direction: row;
+    gap: 12px;
+}
+.list-viewport {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+    min-height: 0;
+    overflow-y: auto;
+    gap: 4px;
+}
+.title {
+    color: rgb(244, 114, 182);
+    font-size: 16px;
+}
+.projected-note {
+    color: rgb(74, 222, 128);
+    font-size: 12px;
+}
+</style>
+<body data-win-title="NestedCompScale" data-win-w="1280" data-win-h="800" data-win-chrome="false">
+    <div class="dash-root">
+        <div class="top-bar">
+            <StatusPill id="cornerAnimTL" label-text="LIVE-TL" pill-tone="anim-live" />
+            <label id="dashHeading" class="title" :text="Heading"></label>
+        </div>
+
+        <div class="featured-row">
+            <MetricCard id="heroCard"
+                        card-title="核心订单"
+                        :badge-text="HeroBadge"
+                        badge-tone="tone-ok"
+                        bind:selected="HeroSelected"
+                        @action-triggered="OnHeroAction">
+                <label id="heroExtra" slot="extra" class="projected-note">实时</label>
+                <label id="heroBodyNote" class="projected-note">插槽正文A</label>
+                <label id="heroCustomFoot" slot="footer" class="projected-note">定制页脚</label>
+            </MetricCard>
+
+            <metric-card id="secCard"
+                         :card-title="SecTitle"
+                         badge-text="稳定">
+                <label id="secBodyNote" class="projected-note">插槽正文B</label>
+            </metric-card>
+        </div>
+
+        <div id="listBox" class="list-viewport">
+            <template data-for="item in Items">
+                <MetricCard :card-title="item.Title" :badge-text="item.Tag">
+                    <label class="projected-note" :text="item.Note"></label>
+                </MetricCard>
+            </template>
+        </div>
+
+        <div class="bottom-bar">
+            <status-pill id="cornerAnimBR" label-text="LIVE-BR" pill-tone="anim-live" />
+        </div>
+    </div>
+</body>

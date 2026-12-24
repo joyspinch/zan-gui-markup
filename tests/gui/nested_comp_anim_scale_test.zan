@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.Backend;
+using Zan.Gui.Widget;
+using Zan.Gui.Markup;
+using Zan.Gui.Markup.Forms;
+
+class OrderRowModel {
+    public string Title;
+    public string Tag;
+    public string Note;
+
+    public OrderRowModel(string title, string tag, string note) {
+        this.Title = title;
+        this.Tag = tag;
+        this.Note = note;
+    }
+}
+
+[HtmlView("nested_comp_badge.html")]
+public partial class StatusPill : Control {
+    public string LabelText = "IDLE";
+    public string PillTone = "";
+    public int LoadCount = 0;
+
+    void OnLoad() {
+        this.LoadCount = this.LoadCount + 1;
+    }
+}
+
+[HtmlView("nested_comp_card.html")]
+public partial class MetricCard : Control {
+    public string CardTitle = "未命名";
+    public string BadgeText = "N/A";
+    public string BadgeTone = "";
+    public bool Selected = false;
+    public string SeenTitleOnLoad = "";
+    public UiEvent ActionTriggered = new UiEvent();
+
+    void OnLoad() {
+        this.SeenTitleOnLoad = this.CardTitle;
+    }
+
+    void OnFireAction() {
+        if (this.ActionTriggered != null) {
+            this.ActionTriggered.Raise();
+        }
+    }
+}
+
+[HtmlView("nested_comp_dashboard.html")]
+public partial class NestedDashboardForm : Form {
+    public string Heading = "大型项目组件总览";
+    public Signal<string> HeroBadge = new Signal<string>("99.9%");
+    public Signal<string> SecTitle = new Signal<string>("次级指标");
+    public bool HeroSelected = true;
+    public int HeroActionCount = 0;
+    public List<object> Items = new List<object>();
+
+    void OnLoad() {
+        for (int i = 0; i < 600; i = i + 1) {
+            this.Items.Add(new OrderRowModel(
+                "节点-" + Convert.ToString(i),
+                "T" + Convert.ToString(i % 10),
+                "备注#" + Convert.ToString(i)
+            ));
+        }
+    }
+
+    void OnHeroAction() {
+        this.HeroActionCount = this.HeroActionCount + 1;
+    }
+}
+
+public class NestedCompAnimScaleTest {
+    static void Check(bool ok, string msg) {
+        if (!ok) {
+            Console.WriteLine("NESTED_COMP_FAIL: " + msg);
+            Environment.Exit(1);
+        }
+    }
+
+    static Control NthMetricCardIn(Control container, int targetIdx) {
+        int seen = 0;
+        for (int i = 0; i < container.ChildCount(); i = i + 1) {
+            Control c = container.ChildAt(i);
+            if (c is MetricCard) {
+                if (seen == targetIdx) { return c; }
+                seen = seen + 1;
+            }
+        }
+        return null;
+    }
+
+    static int CountMetricCardsIn(Control container) {
+        int cnt = 0;
+        for (int i = 0; i < container.ChildCount(); i = i + 1) {
+            if (container.ChildAt(i) is MetricCard) { cnt = cnt + 1; }
+        }
+        return cnt;
+    }
+
+    public static void Main() {
+        BackendWindow.FreezeTick(1000);
+        try {
+            NestedDashboardForm win = new NestedDashboardForm();
+            win.ShowOffscreen();
+            win.KeepOffscreenHost(true);
+            App app = win.GetApp();
+            app.SetPartialFrames(true);
+            app.SetOffscreenPartialFrames(true);
+
+            // 首帧排版与快照渲染（挂载主窗 + 2 个置顶嵌套卡片 + 600 个 data-for 嵌套卡片 = 602 个 MetricCard / 604 个 StatusPill）
+            win.CaptureSnapshot();
+
+            // 1. 验证 3 层组件嵌套、构造期静态属性可见性与具名/默认/回退插槽投影
+            Check(win.heroCard != null && win.secCard != null, "typed [HtmlView] component id fields generated");
+            Check(win.heroCard.SeenTitleOnLoad == "核心订单", "static prop passed to child component before OnLoad");
+            Check(win.heroCard.badge != null && win.heroCard.badge.LoadCount == 1, "3rd-level nested StatusPill mounted and ran OnLoad once");
+            Check(win.heroCard.badge.pillLbl.Str() == "99.9%", "Signal<string> -> MetricCard -> StatusPill 3-level reactive propagation");
+            Check(win.heroExtra != null && win.heroExtra.Parent() != null && win.heroExtra.Parent() != win.heroCard,
+                  "named slot='extra' projected into MetricCard internal header container");
+            Check(win.heroBodyNote != null && win.heroBodyNote.Parent() == win.heroCard.bodyHost,
+                  "unwrapped <slot /> projects child directly into .card-body flex container without extra wrapper node");
+            Check(win.heroCard.Find("defaultFootLbl") == null && win.heroCustomFoot.Parent() != null,
+                  "named slot='footer' replaces fallback slot content when projected");
+            Check(win.secCard.Find("defaultFootLbl") != null,
+                  "unprojected slot='footer' preserves default fallback content");
+
+            // 2. 验证 3 层同名 .title CSS 作用域严格隔离 + 插槽内容保持父模板词法作用域
+            StyleBox dashTitleBox = win.dashHeading.Box(app);
+            StyleBox cardTitleBox = win.heroCard.cardTitleLbl.Box(app);
+            StyleBox pillTitleBox = win.heroCard.badge.pillLbl.Box(app);
+            StyleBox projectedBox = win.heroBodyNote.Box(app);
+            int dashFg = dashTitleBox.FgOr(0);
+            int cardFg = cardTitleBox.FgOr(0);
+            int pillFg = pillTitleBox.FgOr(0);
+            int projFg = projectedBox.FgOr(0);
+            Check(dashFg != cardFg && cardFg != pillFg && dashFg != pillFg,
+                  "3-level nested .title rules are strictly isolated by zs-aot-* scopes");
+            Check(Style.Has(win.heroBodyNote.ClassName, "zs-aot-nesteddashboardform") && !Style.Has(win.heroBodyNote.ClassName, "zs-aot-metriccard"),
+                  "slotted child preserves lexical parent CSS scope class");
+            Check((projFg & 0xFFFFFF) == 0x4ADE80,
+                  "slotted child matches parent .projected-note scoped CSS rule inside child component");
+
+            // 3. 验证跨组件 Signal 响应、双向 bind:selected 穿透与自定义 UiEvent (@action-triggered)
+            win.HeroBadge.Set("100%");
+            win.SecTitle.Set("已刷新次级");
+            win.CaptureSnapshot();
+            Check(win.heroCard.badge.pillLbl.Str() == "100%", "Signal update propagates through 3 component levels");
+            Check(win.secCard.cardTitleLbl.Str() == "已刷新次级", "kebab-case <metric-card> reactive prop updates");
+
+            Check(win.heroCard.selChk.IsChecked(), "initial parent -> child two-way bind:selected");
+            win.heroCard.selChk.SetChecked(false);
+            win.heroCard.selChk.Change.Raise();
+            Check(!win.HeroSelected, "child internal checkbox change propagates back to parent bind:selected immediately");
+            win.HeroSelected = true;
+            win.CaptureSnapshot();
+            Check(win.heroCard.selChk.IsChecked(), "parent field mutation syncs back down into child component checkbox");
+
+            win.heroCard.actBtn.Click.Raise();
+            Check(win.HeroActionCount == 1, "custom UiEvent @action-triggered wires child component event to parent method");
+
+            // 4. 验证 600+ 嵌套组件 ZCSS 二进制段 O(1) 去重与 ZCSS v2 @keyframes 零文本回退
+            Check(app.AppCss() == "", "all 3 component stylesheets (including @keyframes) compiled to .rodata ZCSS v2 with zero raw CSS fallback");
+            Check(app.precompiledMounts != null && app.precompiledMounts.Count == 3,
+                  "1,200+ nested component instances deduplicate .zcss mounts to exactly 3 per App");
+            Check(Style.FindKeyframes(app, "pulseGlow") != null,
+                  "ZCSS v2 binary stylesheet decodes @keyframes pulseGlow with zero Css.Parse at runtime");
+
+            // 5. 验证无 data-key 的 <template data-for> 600 -> 602 -> 599 原地复用（零重建未变组件子树）
+            Check(CountMetricCardsIn(win.listBox) == 600, "initial data-for expands 600 nested MetricCard instances");
+            MetricCard firstBefore = (MetricCard)NthMetricCardIn(win.listBox, 0);
+            MetricCard lastBefore = (MetricCard)NthMetricCardIn(win.listBox, 599);
+            Check(firstBefore != null && firstBefore.cardTitleLbl.Str() == "节点-0", "row 0 nested MetricCard bound");
+            Check(lastBefore != null && lastBefore.cardTitleLbl.Str() == "节点-599", "row 599 nested MetricCard bound");
+
+            win.Items.Add(new OrderRowModel("节点-600", "T0", "新增A"));
+            win.Items.Add(new OrderRowModel("节点-601", "T1", "新增B"));
+            win.CaptureSnapshot();
+            Check(CountMetricCardsIn(win.listBox) == 602, "appending 2 items expands list to 602");
+            Check(NthMetricCardIn(win.listBox, 0) == firstBefore && NthMetricCardIn(win.listBox, 599) == lastBefore,
+                  "unkeyed data-for reuses all 600 existing component instances in place on append");
+            MetricCard added601 = (MetricCard)NthMetricCardIn(win.listBox, 601);
+            Check(added601 != null && added601.cardTitleLbl.Str() == "节点-601", "newly appended tail component bound");
+
+            win.Items.RemoveAt(601);
+            win.Items.RemoveAt(600);
+            win.Items.RemoveAt(599);
+            win.CaptureSnapshot();
+            Check(CountMetricCardsIn(win.listBox) == 599, "removing 3 tail items shrinks list to 599");
+            Check(NthMetricCardIn(win.listBox, 0) == firstBefore, "remaining 599 components preserved in place on shrink");
+            Check(!added601.IsMountedToApp(), "detached tail component reports IsMountedToApp() == false");
+
+            // 6. 验证大窗口四角双路并发 @keyframes 动画保持多矩形局部脏区（不退化为整窗重绘）
+            BackendWindow.FreezeTick(1080);
+            win.CaptureSnapshot();
+            Check(app.Anim.animRectValid && !app.Anim.animRectAll && app.Anim.AnimRectCount() == 2,
+                  "two distant @keyframes badges track 2 disjoint animation rects instead of degenerating to 1 giant union");
+            Check(app.Anim.IsPaintOnlyDue(), "@keyframes transform/opacity schedules paint-only frame (0 layout pass)");
+
+            BackendWindow.FreezeTick(1120);
+            app.needsRedraw = false;
+            Check(app.TakeDueFrame(1120), "due animation frame wakes at t=1120");
+            long animArea = app.Damage.PendingDamageArea();
+            long fullArea = (long)app.canvas.Width() * (long)app.canvas.Height();
+            Check(app.Damage.PendingRectCount() == 2 && animArea * 20L < fullArea,
+                  "multi-rect animation damage stays under 5% of 1280x800 canvas area");
+
+            // 7. 验证 App.Post(fn, tag) 原地合并与 Control.Guard / Control.Post 卸载安全
+            int coalescedRuns = 0;
+            int latestSeq = -1;
+            for (int p = 0; p < 50; p = p + 1) {
+                int captured = p;
+                app.Post(() => {
+                    coalescedRuns = coalescedRuns + 1;
+                    latestSeq = captured;
+                }, "search-query");
+            }
+            int liveGuardRuns = 0;
+            int detachedGuardRuns = 0;
+            win.heroCard.Post(() => { liveGuardRuns = liveGuardRuns + 1; }, "hero-refresh");
+            win.heroCard.Post(() => { liveGuardRuns = liveGuardRuns + 10; }, "hero-refresh");
+            Action staleCb = added601.Guard(() => { detachedGuardRuns = detachedGuardRuns + 1; });
+            staleCb();
+            added601.Post(() => { detachedGuardRuns = detachedGuardRuns + 1; }, "stale-tag");
+
+            app.DrainPosts();
+            Check(coalescedRuns == 1 && latestSeq == 49, "50 tagged App.Post calls coalesce in place to single latest execution");
+            Check(liveGuardRuns == 10, "live component tagged Control.Post coalesces and executes");
+            Check(detachedGuardRuns == 0, "detached component Control.Guard and Control.Post auto-drop safely");
+
+            // 完整释放窗口与全部 3,000+ 控件树，配合 --check-leaks --arc-guard 检验 0 引用环泄漏
+            win.Close();
+            app.SetRootControl(null);
+            app.StopLoop();
+            if (app.canvas != null) { app.canvas.Destroy(); }
+            Console.WriteLine("NESTED_COMP_ANIM_SCALE_OK");
+        } finally {
+            BackendWindow.UnfreezeTick();
+        }
+    }
+}
