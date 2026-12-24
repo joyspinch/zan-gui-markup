@@ -95,24 +95,28 @@ public partial class ChildWindow : ChildWindowBase {
         this.parentApp = parent;
         open = true;
         idBase = this.IdBase();
-        host = App.CreateDark(this.Title(), this.Width(), this.Height());
+        host = App.CreateChild(this.Title(), this.Width(), this.Height());
         if (host == null) {
             open = false;
             return false;
         }
         host.SetRootControl(root);
-        host.SetChildMode(true);
         host.SetReuseBackdropForeground(true);
         if (parent != null) {
             string parentSkin = parent.SkinName();
             if (parentSkin != "") {
                 host.ApplySkinName(parentSkin);
+                if (host.SkinName() == "") { host.UseSkin(parentSkin); }
             } else {
                 host.ApplySkin(parent.ThemeMenuIndex());
             }
+            if (host.SkinName() == "") { host.SetDark(parent.isDark); }
             if (parent.Density() != host.Density()) { host.SetDensity(parent.Density()); }
             string parentCss = parent.AppCss();
             if (parentCss != "") { host.UseAppCss(parentCss); }
+        } else {
+            host.ApplySkinName(this.StandaloneSkin());
+            if (host.SkinName() == "") { host.ApplySkin(1); }
         }
         host.SetChromeButtons(this.ShowTheme(), this.ShowPin(), this.ShowMinimize(),
                               this.ShowMaximize());
@@ -156,14 +160,14 @@ public partial class ChildWindow : ChildWindowBase {
         destroyed = false;
         open = true;
         idBase = this.IdBase();
-        host = App.CreateDark(this.Title(), this.Width(), this.Height());
+        host = App.CreateChild(this.Title(), this.Width(), this.Height());
         if (host == null) {
             open = false;
             return;
         }
         host.SetRootControl(root);
-        host.SetChildMode(true);
         host.ApplySkinName(this.StandaloneSkin());
+        if (host.SkinName() == "") { host.ApplySkin(1); }
         host.SetChromeButtons(this.ShowTheme(), this.ShowPin(), this.ShowMinimize(),
                               this.ShowMaximize());
         this.AssembleDoc(explicitHandlers);

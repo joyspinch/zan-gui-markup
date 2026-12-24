@@ -53,14 +53,14 @@ public partial class ChildWindow {
         destroyed = false;
         open = true;
         idBase = this.IdBase();
-        host = App.CreateDark(this.Title(), this.Width(), this.Height());
+        host = App.CreateChild(this.Title(), this.Width(), this.Height());
         if (host == null) {
             open = false;
             return;
         }
         host.SetRootControl(root);
-        host.SetChildMode(true);
         host.ApplySkinName(this.StandaloneSkin());
+        if (host.SkinName() == "") { host.ApplySkin(1); }
         host.SetChromeButtons(this.ShowTheme(), this.ShowPin(), this.ShowMinimize(),
                               this.ShowMaximize());
         this.MountAotChildTree();
