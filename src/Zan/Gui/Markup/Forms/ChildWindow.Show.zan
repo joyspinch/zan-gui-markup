@@ -1,8 +1,76 @@
 using System;
 using Zan.Json;
+using Zan.Gui.Animation;
 using Zan.Gui.Markup;
 namespace Zan.Gui.Markup.Forms;
 public partial class ChildWindow {
+    public virtual bool HasAotView() { return false; }
+    public virtual Control BuildAotTree(App app) { return null; }
+    public virtual void SyncAotFromView() { }
+    public virtual void SyncAotBindings() { }
+    public virtual void RunAotOnLoad() { }
+    protected virtual bool AotHasTemplates() { return false; }
+
+    private void MountAotChildTree() {
+        if (this.host == null) { return; }
+        if (this.root == null) {
+            Control tree = this.BuildAotTree(this.host);
+            if (tree is Element) { ((Element)tree).Grow(); }
+            this.SetRootView(tree);
+        }
+        if (this.root == null) { return; }
+        this.MountSlots(this.root);
+        object vm = this.ViewModel();
+        if (this.AotHasTemplates() || vm != null) {
+            Html.InstallDocument();
+            ModelBinder b = this.Binder();
+            b.SetRoot(this.root, vm != null ? vm : (object)this);
+            this.RegisterHandlers(b);
+            this.host.RegisterModelHost(b);
+            b.Wire();
+        }
+        this.RunAotOnLoad();
+        this.SyncAotBindings();
+    }
+
+    protected void OpenHostAotCore(App parent) {
+        if (!this.designAssembled) {
+            this.designAssembled = true;
+            this.OnCreate();
+        }
+        if (!this.PrepareHostWindow(parent)) { return; }
+        this.MountAotChildTree();
+        this.FinishHostWindow(parent);
+    }
+
+    protected void OpenStandaloneAotCore() {
+        if (!this.designAssembled) {
+            this.designAssembled = true;
+            this.OnCreate();
+        }
+        if (open) { this.Close(); }
+        else if (host != null) { this.Teardown(); }
+        destroyed = false;
+        open = true;
+        idBase = this.IdBase();
+        host = App.CreateDark(this.Title(), this.Width(), this.Height());
+        if (host == null) {
+            open = false;
+            return;
+        }
+        host.SetRootControl(root);
+        host.SetChildMode(true);
+        host.ApplySkinName(this.StandaloneSkin());
+        host.SetChromeButtons(this.ShowTheme(), this.ShowPin(), this.ShowMinimize(),
+                              this.ShowMaximize());
+        this.MountAotChildTree();
+        if (root != null) { root.InheritApp(host); }
+        this.EnsureHostLayoutRegistration();
+        AnimationTimeline.For(host);
+        host.Show();
+        host.RequestRedraw();
+    }
+
     private HtmlDoc FindDesign(WindowDocumentLoader load) {
         if (this.root != null) { return null; }
         string tname = this.DesignName();
@@ -73,6 +141,10 @@ public partial class ChildWindow {
         this.OnLoad(this);
     }
     void OpenHost(App parent) {
+        if (this.HasAotView()) {
+            this.OpenHostAotCore(parent);
+            return;
+        }
         this.AssembleDesign(() => this.FindDesign(Html.ParseComponent));
         this.OpenHostView(parent, false);
     }
@@ -90,6 +162,10 @@ public partial class ChildWindow {
         this.OpenHostView(parent, false);
     }
     void OpenStandalone() {
+        if (this.HasAotView()) {
+            this.OpenStandaloneAotCore();
+            return;
+        }
         this.AssembleDesign(() => this.FindDesign(Html.ParseComponent));
         this.OpenStandaloneView(false);
     }

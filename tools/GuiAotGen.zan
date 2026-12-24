@@ -33,6 +33,7 @@ internal class AotClassMeta {
     public string SourceFile;
     public string HtmlPathAttr;
     public bool IsForm;
+    public bool IsChildWindow;
     public bool HasOnLoad;
     public int OnLoadParamCount;
     public bool OnLoadIsStatic;
@@ -45,12 +46,15 @@ internal class AotClassMeta {
         this.SourceFile = "";
         this.HtmlPathAttr = "";
         this.IsForm = false;
+        this.IsChildWindow = false;
         this.HasOnLoad = false;
         this.OnLoadParamCount = 0;
         this.OnLoadIsStatic = false;
         this.Fields = new Dict<string, AotMemberInfo>();
         this.Methods = new Dict<string, AotMemberInfo>();
     }
+
+    public bool IsWindow() { return this.IsForm || this.IsChildWindow; }
 }
 
 internal class AotBindSpec {
@@ -194,6 +198,7 @@ public class GuiAotGen {
                 for (int b = 0; b < bases.Count(); b = b + 1) {
                     string bn = bases.At(b).AsString("");
                     if (bn == "Form" || bn == "Zan.Gui.Markup.Forms.Form" || bn == "Gui.Form") { m.IsForm = true; }
+                    if (bn == "ChildWindow" || bn == "Zan.Gui.Markup.Forms.ChildWindow" || bn == "Gui.ChildWindow") { m.IsChildWindow = true; }
                 }
             }
 
@@ -1064,7 +1069,7 @@ public class GuiAotGen {
         genOut.Append(syncCacheDecls.ToString());
 
         // BuildAotTree(App app)
-        if (cls.IsForm) {
+        if (cls.IsWindow()) {
             genOut.Append("    public override Control BuildAotTree(App app) {\n");
             genOut.Append("        ModelRef _aotSelf = new ModelRef(this);\n");
         } else {
@@ -1084,18 +1089,22 @@ public class GuiAotGen {
         genOut.Append("    }\n");
 
         // SyncAotBindings() & SyncAotFromView()
-        genOut.Append("    public override void SyncAotBindings() {\n");
+        if (cls.IsWindow()) {
+            genOut.Append("    public override void SyncAotBindings() {\n");
+        } else {
+            genOut.Append("    public void SyncAotBindings() {\n");
+        }
         genOut.Append(syncBody.ToString());
         genOut.Append("    }\n");
         StringBuilder pullBody = new StringBuilder();
         GuiAotGen.EmitPlainPullBody(cls, binds, pullBody);
-        if (cls.IsForm) {
+        if (cls.IsWindow()) {
             genOut.Append("    public override void SyncAotFromView() {\n");
             genOut.Append(pullBody.ToString());
             genOut.Append("    }\n");
         }
 
-        // Form convenience entrypoints & Form.Show() AOT hooks
+        // Form & ChildWindow convenience entrypoints & AOT hooks
         if (cls.IsForm) {
             WNode rootNode = wd.nodes[0];
             string winTitle = HtmlText.NodeAttr(rootNode.attrs, "data-win-title");
@@ -1156,6 +1165,45 @@ public class GuiAotGen {
             genOut.Append("    public Form ShowOffscreenAot() {\n");
             genOut.Append("        return this.ShowOffscreenAotCore();\n");
             genOut.Append("    }\n");
+        } else if (cls.IsChildWindow) {
+            WNode rootNode = wd.nodes[0];
+            string winTitle = HtmlText.NodeAttr(rootNode.attrs, "data-win-title");
+            string winW = HtmlText.NodeAttr(rootNode.attrs, "data-win-w");
+            string winH = HtmlText.NodeAttr(rootNode.attrs, "data-win-h");
+            int parsed = 0;
+            genOut.Append("    public override bool HasAotView() { return true; }\n");
+            if (hasTemplates) {
+                genOut.Append("    protected override bool AotHasTemplates() { return true; }\n");
+            }
+            if (winTitle != "" && !cls.Methods.ContainsKey("Title")) {
+                genOut.Append("    override string Title() { return " + GuiAotGen.Quote(winTitle) + "; }\n");
+            }
+            if (winW != "" && int.TryParse(winW, out parsed) && parsed > 0 && !cls.Methods.ContainsKey("Width")) {
+                genOut.Append("    override int Width() { return " + Convert.ToString(parsed) + "; }\n");
+            }
+            if (winH != "" && int.TryParse(winH, out parsed) && parsed > 0 && !cls.Methods.ContainsKey("Height")) {
+                genOut.Append("    override int Height() { return " + Convert.ToString(parsed) + "; }\n");
+            }
+            genOut.Append("    public override void RunAotOnLoad() {\n");
+            if (cls.HasOnLoad) {
+                string olTarget = cls.OnLoadIsStatic ? cls.Name : "this";
+                if (cls.OnLoadParamCount > 0) {
+                    genOut.Append("        " + olTarget + ".OnLoad(this);\n");
+                } else {
+                    genOut.Append("        " + olTarget + ".OnLoad();\n");
+                }
+            }
+            genOut.Append("    }\n");
+            if (!cls.Methods.ContainsKey("OpenHost")) {
+                genOut.Append("    public new void OpenHost(App parent) {\n");
+                genOut.Append("        this.OpenHostAotCore(parent);\n");
+                genOut.Append("    }\n");
+            }
+            if (!cls.Methods.ContainsKey("OpenStandalone")) {
+                genOut.Append("    public new void OpenStandalone() {\n");
+                genOut.Append("        this.OpenStandaloneAotCore();\n");
+                genOut.Append("    }\n");
+            }
         }
 
         genOut.Append("}\n");
@@ -1416,7 +1464,7 @@ public class GuiAotGen {
                 if (hasStop) {
                     modHead = modHead + "if (_s != null) { _s.StopPropagation(); } ";
                 }
-                bool useWeakSelf = !methodInfo.IsStatic && cls.IsForm;
+                bool useWeakSelf = !methodInfo.IsStatic && cls.IsWindow();
                 string callExpr = "";
                 if (methodInfo.ParamCount == 0) {
                     callExpr = (useWeakSelf ? "_t." : (methodInfo.IsStatic ? (cls.Name + ".") : "this.")) + hname + "();";
@@ -1575,13 +1623,13 @@ public class GuiAotGen {
     private static void EmitTwoWayWriteback(AotClassMeta cls, int idx, AotBindSpec b, string fieldAssignExpr, StringBuilder sb) {
         string iStr = Convert.ToString(idx);
         string idxVar = "_wRef" + iStr;
-        string targetObj = (!b.FieldStatic && cls.IsForm)
+        string targetObj = (!b.FieldStatic && cls.IsWindow())
             ? (cls.Name + " _t = _aotSelf != null ? (" + cls.Name + ")_aotSelf.Get() : null; if (_t != null) { ")
             : "";
-        string targetClose = (!b.FieldStatic && cls.IsForm) ? " }" : "";
-        string recvPrefix = (!b.FieldStatic && cls.IsForm) ? "_t." : (b.FieldStatic ? (cls.Name + ".") : "this.");
+        string targetClose = (!b.FieldStatic && cls.IsWindow()) ? " }" : "";
+        string recvPrefix = (!b.FieldStatic && cls.IsWindow()) ? "_t." : (b.FieldStatic ? (cls.Name + ".") : "this.");
         string peerSync = ((b.WidgetType == "Radio" || b.WidgetType == "RadioButton") && !b.FieldStatic)
-            ? (" " + (cls.IsForm ? "_t." : "this.") + "SyncAotBindings();")
+            ? (" " + (cls.IsWindow() ? "_t." : "this.") + "SyncAotBindings();")
             : "";
         string cacheAssign = " " + recvPrefix + "aotVal" + iStr + " = _cur; " + recvPrefix + "aotInit" + iStr + " = true;" + peerSync;
         if ((b.WidgetType == "Input" || b.WidgetType == "TextArea") &&
@@ -1614,7 +1662,7 @@ public class GuiAotGen {
             string fExpr = (b.FieldStatic ? cls.Name : "this") + "." + b.FieldName;
             if (inner == "") {
                 if (!b.TwoWay) { continue; }
-                string lhs = (!b.FieldStatic && cls.IsForm) ? ("_t." + b.FieldName) : fExpr;
+                string lhs = (!b.FieldStatic && cls.IsWindow()) ? ("_t." + b.FieldName) : fExpr;
                 GuiAotGen.EmitTwoWayWriteback(cls, i, b, lhs + " = _cur;", sb);
                 continue;
             }
@@ -1628,16 +1676,16 @@ public class GuiAotGen {
             sb.Append("                }\n");
             sb.Append("            });\n");
             if (b.TwoWay && (b.WidgetType == "Input" || b.WidgetType == "TextArea") && (inner == "string" || inner == "System.String")) {
-                string sRecv = (!b.FieldStatic && cls.IsForm) ? ("_t." + b.FieldName) : fExpr;
-                string head = (!b.FieldStatic && cls.IsForm) ? (cls.Name + " _t = _aotSelf != null ? (" + cls.Name + ")_aotSelf.Get() : null; if (_t != null && " + sRecv + " != null && ") : ("if (" + sRecv + " != null && ");
+                string sRecv = (!b.FieldStatic && cls.IsWindow()) ? ("_t." + b.FieldName) : fExpr;
+                string head = (!b.FieldStatic && cls.IsWindow()) ? (cls.Name + " _t = _aotSelf != null ? (" + cls.Name + ")_aotSelf.Get() : null; if (_t != null && " + sRecv + " != null && ") : ("if (" + sRecv + " != null && ");
                 sb.Append("            " + b.VarName + ".Change.Add(() => { Control _wc = (Control)" + wRef + ".Get(); if (_wc == null) { return; } string _cur = _wc.GetProp(\"text\"); " + head + sRecv + ".Get() != _cur) { " + sRecv + ".Set(_cur); } });\n");
             } else if (b.TwoWay && (b.WidgetType == "Checkbox" || b.WidgetType == "Switch" || b.WidgetType == "Radio" || b.WidgetType == "RadioButton") && (inner == "bool" || inner == "System.Boolean")) {
-                string sRecv = (!b.FieldStatic && cls.IsForm) ? ("_t." + b.FieldName) : fExpr;
-                string head = (!b.FieldStatic && cls.IsForm) ? (cls.Name + " _t = _aotSelf != null ? (" + cls.Name + ")_aotSelf.Get() : null; if (_t != null && " + sRecv + " != null && ") : ("if (" + sRecv + " != null && ");
+                string sRecv = (!b.FieldStatic && cls.IsWindow()) ? ("_t." + b.FieldName) : fExpr;
+                string head = (!b.FieldStatic && cls.IsWindow()) ? (cls.Name + " _t = _aotSelf != null ? (" + cls.Name + ")_aotSelf.Get() : null; if (_t != null && " + sRecv + " != null && ") : ("if (" + sRecv + " != null && ");
                 sb.Append("            " + b.VarName + ".Change.Add(() => { Control _wc = (Control)" + wRef + ".Get(); if (_wc == null) { return; } bool _cur = _wc.GetProp(\"checked\") == \"true\"; " + head + sRecv + ".Get() != _cur) { " + sRecv + ".Set(_cur); } });\n");
             } else if (b.TwoWay && (b.WidgetType == "Radio" || b.WidgetType == "RadioButton" || b.WidgetType == "RadioGroup" || b.WidgetType == "SelectBox" || b.WidgetType == "Slider" || b.WidgetType == "InputNumber") && (inner == "int" || inner == "System.Int32")) {
-                string sRecv = (!b.FieldStatic && cls.IsForm) ? ("_t." + b.FieldName) : fExpr;
-                string head = (!b.FieldStatic && cls.IsForm) ? (cls.Name + " _t = _aotSelf != null ? (" + cls.Name + ")_aotSelf.Get() : null; if (_t != null && " + sRecv + " != null && ") : ("if (" + sRecv + " != null && ");
+                string sRecv = (!b.FieldStatic && cls.IsWindow()) ? ("_t." + b.FieldName) : fExpr;
+                string head = (!b.FieldStatic && cls.IsWindow()) ? (cls.Name + " _t = _aotSelf != null ? (" + cls.Name + ")_aotSelf.Get() : null; if (_t != null && " + sRecv + " != null && ") : ("if (" + sRecv + " != null && ");
                 sb.Append("            " + b.VarName + ".Change.Add(() => { Control _wc = (Control)" + wRef + ".Get(); if (_wc == null) { return; } int _cur = 0; if (int.TryParse(_wc.GetProp(\"value\"), out _cur)) { " + head + sRecv + ".Get() != _cur) { " + sRecv + ".Set(_cur); } } });\n");
             }
             sb.Append("        }\n");

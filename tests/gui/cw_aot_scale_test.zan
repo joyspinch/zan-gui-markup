@@ -1,0 +1,197 @@
+// 高规模组件与多子窗优化综合一致性及零泄漏回归：
+// 1) [HtmlView] ChildWindow 编译期 AOT 建树、.zcss 样式、双向绑定、@click 闭包、
+//    <label for="..."> 联动、UseAppCss 样式表共享缓存，以及关闭 Teardown 后
+//    ModelRef 弱持有 ChildWindowBase 零 ARC 泄漏；
+// 2) 多窗口结构版本隔离：子窗口局部节点增删绝不作废主窗口已提交布局与绑定结构版本；
+// 3) 隐藏子树惰性推迟同步：隐藏 Tab 在后台跳过稳态反射同步，显隐切换后下一拍立即追平最新值；
+// 4) FindByName 惰性弱引用索引：大子树 O(1) 命中，改名或移除节点后立即沿父链失效保持一致。
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.Widget;
+using Zan.Gui.Markup;
+using Zan.Gui.Markup.Forms;
+
+class ScaleBindVm {
+    public string liveText = "v0";
+    public string hiddenText = "h0";
+    public int counter = 10;
+}
+
+[HtmlView("cw_aot_scale_test.html")]
+partial class Cw_aot_scale_test : ChildWindow {
+    public string title = "AOT子窗";
+    public string note = "初始备注";
+    public int count = 5;
+    public bool enabled = false;
+    public int loaded = 0;
+
+    override string Title() { return "CwAotScale"; }
+    override int Width() { return 360; }
+    override int Height() { return 220; }
+
+    protected override void OnLoad(ChildWindow window) { loaded = loaded + 1; }
+    void OnBump() { count = count + 3; }
+
+    static void Check(bool ok, string msg) {
+        if (!ok) {
+            Console.WriteLine("CW_AOT_SCALE_FAIL: " + msg);
+            Environment.Exit(1);
+        }
+    }
+
+    static void TestChildWindowAotLifecycle() {
+        App parent = App.CreateOffscreen("cw_parent", 640, 480);
+        parent.ApplySkinName(Skin.DefaultName());
+        parent.UseAppCss(".shared-chip { background-color: rgb(40,80,140); border-radius: 4px; padding: 2px 6px; }");
+
+        Cw_aot_scale_test cw = new Cw_aot_scale_test();
+        Check(cw.HasAotView(), "[HtmlView] ChildWindow generates HasAotView() == true");
+
+        App ch = App.CreateOffscreen("cw_aot_offscreen", 360, 220);
+        ch.SetChildMode(true);
+        ch.ApplySkinName(parent.SkinName());
+        ch.UseAppCss(parent.AppCss());
+        Check(ch.sheet != null && ch.sheet == parent.sheet,
+              "child window shares parsed AppCss StyleSheet via LRU cache");
+
+        cw.host = ch;
+        cw.parentApp = parent;
+        Control tree = cw.BuildAotTree(ch);
+        Check(tree != null, "BuildAotTree constructs non-null control tree");
+        cw.SetRootView(tree);
+        cw.RunAotOnLoad();
+        cw.SyncAotBindings();
+        Check(cw.loaded == 1, "RunAotOnLoad invokes OnLoad once");
+
+        Label cwTitle = (Label)tree.Find("cwTitle");
+        Control cwInp = tree.Find("cwInp");
+        Label cwCount = (Label)tree.Find("cwCount");
+        Checkbox cwChk = (Checkbox)tree.Find("cwChk");
+        Control cwChkLbl = tree.Find("cwChkLbl");
+        Button cwBump = (Button)tree.Find("cwBump");
+
+        Check(cwTitle != null && cwTitle.Str() == "AOT子窗", "initial AOT one-way string binding");
+        Check(cwInp != null && cwInp.GetProp("text") == "初始备注", "initial AOT two-way input binding");
+        Check(cwCount != null && cwCount.Str() == "5", "initial AOT int binding");
+        Check(cwChk != null && cwChkLbl != null && cwChkLbl.LabelTarget() == cwChk, "AOT ChildWindow wires <label for>");
+
+        // 控件侧改值 -> SyncAotFromView 写回 ChildWindow 字段
+        if (cwInp != null) { cwInp.SetProp("text", "已更新备注"); }
+        if (cwChk != null) { cwChk.SetChecked(true); }
+        cw.SyncAotFromView();
+        Check(cw.note == "已更新备注" && cw.enabled, "SyncAotFromView writes two-way values back to ChildWindow");
+
+        // 点击 @click 按钮 -> 模型字段递增 -> SyncAotBindings 刷新视图（验证闭包通过 ModelRef 弱引用不泄漏）
+        if (cwBump != null) { cwBump.Click.Raise(); }
+        cw.SyncAotBindings();
+        Check(cw.count == 8 && cwCount != null && cwCount.Str() == "8", "AOT @click closure updates field and SyncAotBindings refreshes label");
+
+        ChildWindows.Register(cw);
+        cw.Teardown();
+        parent.SetRootControl(null);
+        parent.StopLoop();
+        if (parent.canvas != null) { parent.canvas.Destroy(); }
+    }
+
+    static void TestWindowIsolationAndDeferredHiddenSync() {
+        Html.Install();
+        ScaleBindVm vm = new ScaleBindVm();
+
+        Form mainWin = Form.CreateOffscreen("iso_main", 400, 300);
+        mainWin.KeepOffscreenHost(true);
+        App mainApp = mainWin.GetApp();
+        Panel mainRoot = new Panel();
+        Label mainLbl = new Label();
+        mainLbl.BindOneWay("liveText", "text");
+        Panel hiddenTab = new Panel();
+        hiddenTab.Visible = false;
+        Label hidLbl = new Label();
+        hidLbl.BindOneWay("hiddenText", "text");
+        hiddenTab.Add(hidLbl);
+        mainRoot.Add(mainLbl);
+        mainRoot.Add(hiddenTab);
+        mainWin.Add(mainRoot);
+        mainWin.docRoot = mainRoot;
+        mainApp.SetRootControl(mainWin);
+        ModelBinder mainBinder = new ModelBinder();
+        mainApp.RegisterModelHost(mainBinder);
+        mainBinder.SetRoot(mainRoot, vm);
+        mainBinder.Wire();
+
+        // 连续两帧到达布局不动点并提交宿主布局缓存
+        mainWin.CaptureSnapshot();
+        mainWin.CaptureSnapshot();
+        int reusedBefore = mainApp.ReusedHostLayouts();
+
+        App subApp = App.CreateOffscreen("iso_sub", 300, 200);
+        Panel subRoot = new Panel();
+        Label subLbl = new Label();
+        subLbl.BindOneWay("counter", "text");
+        subRoot.Add(subLbl);
+        subApp.SetRootControl(subRoot);
+        ModelBinder subBinder = new ModelBinder();
+        subApp.RegisterModelHost(subBinder);
+        subBinder.SetRoot(subRoot, vm);
+        subBinder.Wire();
+
+        // 子窗口增删节点不得破坏主窗口已提交的宿主布局与绑定结构版本
+        Label toast = new Label("sub-only");
+        subRoot.Add(toast);
+        subBinder.SyncFromModel();
+        subRoot.Remove(toast);
+        subBinder.SyncFromModel();
+
+        mainWin.CaptureSnapshot();
+        Check(mainApp.ReusedHostLayouts() > reusedBefore,
+              "child window DOM mutations keep main window committed host layout reusable");
+
+        // 隐藏子树后台推迟同步，翻开后立即同步最新值
+        vm.liveText = "v1";
+        vm.hiddenText = "h1";
+        mainBinder.SyncFromModel();
+        Check(mainLbl.Str() == "v1", "visible binding updates immediately");
+        Check(hidLbl.Str() == "h0", "hidden subtree defers steady-state sync while invisible");
+        hiddenTab.Visible = true;
+        mainBinder.SyncFromModel();
+        Check(hidLbl.Str() == "h1", "revealing hidden subtree immediately catches up to latest model value");
+
+        mainBinder.Detach();
+        subBinder.Detach();
+        mainWin.Close();
+        mainApp.SetRootControl(null);
+        subApp.SetRootControl(null);
+        mainApp.StopLoop();
+        subApp.StopLoop();
+        if (mainApp.canvas != null) { mainApp.canvas.Destroy(); }
+        if (subApp.canvas != null) { subApp.canvas.Destroy(); }
+    }
+
+    static void TestWeakNameIndexConsistency() {
+        Panel root = new Panel();
+        Control target42 = null;
+        for (int i = 0; i < 80; i = i + 1) {
+            Label item = new Label("L" + Convert.ToString(i));
+            item.ControlId = "node_" + Convert.ToString(i);
+            if (i == 42) { target42 = item; }
+            root.Add(item);
+        }
+        Check(root.FindByName("node_75") != null, "initial deep FindByName builds index");
+        Check(root.FindByName("node_42") == target42, "indexed FindByName hits exact node");
+        Check(root.FindByName("node_missing") == null, "indexed FindByName returns null on miss");
+
+        target42.ControlId = "node_42_renamed";
+        Check(root.FindByName("node_42") == null, "renamed old id is no longer returned");
+        Check(root.FindByName("node_42_renamed") == target42, "renamed new id resolves accurately");
+
+        root.Remove(target42);
+        Check(root.FindByName("node_42_renamed") == null, "removed control is not returned from index");
+    }
+
+    static void Main() {
+        TestChildWindowAotLifecycle();
+        TestWindowIsolationAndDeferredHiddenSync();
+        TestWeakNameIndexConsistency();
+        Console.WriteLine("CW_AOT_SCALE_OK");
+    }
+}

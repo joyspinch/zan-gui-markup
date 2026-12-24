@@ -1,0 +1,16 @@
+<style>
+.cw-card { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.cw-row { display: flex; flex-direction: row; align-items: center; gap: 8px; height: 28px; }
+</style>
+<div class="cw-card">
+  <div class="cw-row">
+    <label id="cwTitle" :text="title"></label>
+    <input id="cwInp" type="text" bind="note" />
+    <label id="cwCount" :text="count"></label>
+  </div>
+  <div class="cw-row">
+    <input id="cwChk" type="checkbox" bind="enabled" />
+    <label id="cwChkLbl" for="cwChk">启用高速通道</label>
+    <button id="cwBump" @click="OnBump">累加</button>
+  </div>
+</div>

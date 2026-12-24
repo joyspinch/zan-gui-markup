@@ -16,6 +16,7 @@ public partial class ChildWindow : ChildWindowBase {
     int idBase;
     Action renderCb;
     long lastRenderUs = 0;
+    private byte cachedDefaultPending;
     ChildWindow() {
         host = null;
         root = null;
@@ -70,7 +71,17 @@ public partial class ChildWindow : ChildWindowBase {
     void HandleArg(string name, Action<string> a) { this.Binder().HandleArg(name, a); }
     void HandleSender(string name, ControlEvent a) { this.Binder().HandleSender(name, a); }
     void HandleItem(string name, ControlItemEvent a) { this.Binder().HandleItem(name, a); }
+    [ZanGuiDefaultPending]
     virtual bool Pending() { return false; }
+    internal override bool RequiresIdlePoll() {
+        if (this.cachedDefaultPending == 0) {
+            TypeInfo t = this.GetType();
+            int idx = t.FindMethod("Pending");
+            bool isDef = idx >= 0 && t.GetMethodCustomAttributes(idx) == "ZanGuiDefaultPending=true;";
+            this.cachedDefaultPending = isDef ? (byte)1 : (byte)2;
+        }
+        return this.cachedDefaultPending == 2;
+    }
     virtual void AfterFrame() { }
     // 语言切换广播：宿主把 UI 语言切到 `lang`（"zh" / "en" 语言码）后，
     // 对每个开着的子窗口调用一次。子类在这里重填设计文档的设计期
@@ -213,6 +224,10 @@ public partial class ChildWindow : ChildWindowBase {
         int phase = app.inputPreparationTicket;
         long sequence = app.window.EventSeq();
         if (tree == null) { return ChildLayoutCurrent(app, tree, ticket, proof, revision, phase, sequence, forInput); }
+        if (this.HasAotView()) {
+            this.SyncAotFromView();
+            this.SyncAotBindings();
+        }
         if (!app.SyncModelHosts()) { return false; }
         if (!ChildLayoutCurrent(app, tree, ticket, proof, revision, phase, sequence, forInput)) { return false; }
         int pad = app.Scale(5);
@@ -244,7 +259,10 @@ public partial class ChildWindow : ChildWindowBase {
         if (frameHost == null) { return; }
         // 隐藏/最小化的原生子窗不出帧；离屏宿主（无原生句柄）恒报不可见，照常出帧。
         if (frameHost.window != null && frameHost.window.GetHandle() != 0
-            && !frameHost.window.IsVisible()) { return; }
+            && !frameHost.window.IsVisible()) {
+            Zan.Gui.Graphics.GuiRuntime.ReleaseWindow(frameHost.window.GetHandle());
+            return;
+        }
         AppLoopRegistration ticket = hostLayoutRegistration;
         Control tree = root;
         bool painted = frameHost.SafeFrame(() => {
@@ -338,9 +356,14 @@ public partial class ChildWindow : ChildWindowBase {
         }
         root = null;
         if (oldHost != null) {
-            if (oldHost.window != null) { oldHost.window.Destroy(); }
+            if (oldHost.window != null) {
+                nint hwnd = oldHost.window.GetHandle();
+                if (hwnd != 0) { Zan.Gui.Graphics.GuiRuntime.ReleaseWindow(hwnd); }
+                oldHost.window.Destroy();
+            }
             if (oldHost.canvas != null) { oldHost.canvas.Destroy(); }
         }
+        ChildWindows.NotifyClosed(this);
     }
     // 请求宿主重绘（窗口开着时）。
     override void RequestRedraw() {
