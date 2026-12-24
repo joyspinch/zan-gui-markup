@@ -242,10 +242,291 @@ public partial class Html {
             }
         }
         doc.root = built.Count > 0 ? built[0] : null;
+        Html.GroupUnboundRadios(wd, built);
+        if (doc.root != null) { Html.LinkChoiceLabels(doc.root); }
         return doc;
+    }
+    private static int RadioScopeNode(WDoc wd, int idx) {
+        int p = wd.nodes[idx].parent;
+        while (p >= 0 && p < wd.nodes.Count) {
+            string t = wd.nodes[p].tag;
+            if (t == "form" || t == "template") { return p; }
+            p = wd.nodes[p].parent;
+        }
+        return -1;
+    }
+    private static void GroupUnboundRadios(WDoc wd, List<Control> built) {
+        if (wd == null || built == null || wd.nodes.Count != built.Count) { return; }
+        Dict<string, List<Control>> groups = null;
+        List<string> keys = null;
+        for (int i = 0; i < wd.nodes.Count; i = i + 1) {
+            Control c = built[i];
+            if (c == null || (c.Kind() != "Radio" && c.Kind() != "RadioButton") || c.BindingCount > 0) { continue; }
+            string grp = HtmlText.NodeAttr(wd.nodes[i].attrs, "name");
+            if (grp == "") { continue; }
+            string skey = Convert.ToString(Html.RadioScopeNode(wd, i)) + ":" + grp;
+            if (groups == null) {
+                groups = new Dict<string, List<Control>>();
+                keys = new List<string>();
+            }
+            List<Control> list = null;
+            if (!groups.TryGetValue(skey, out list) || list == null) {
+                list = new List<Control>();
+                groups[skey] = list;
+                keys.Add(skey);
+            }
+            list.Add(c);
+        }
+        if (keys == null) { return; }
+        for (int ki = 0; ki < keys.Count; ki = ki + 1) {
+            List<Control> members = groups[keys[ki]];
+            Html.ShareRadioMembers(members);
+        }
+    }
+    private static void ShareRadioMembers(List<Control> members) {
+        if (members == null || members.Count <= 1) { return; }
+        Control leader = members[0];
+        bool foundExplicit = false;
+        for (int i = 0; i < members.Count; i = i + 1) {
+            Control m = members[i];
+            if (m.GetProp("checked") == "true") {
+                if (!foundExplicit || m.GetProp("option") != "0") {
+                    leader = m;
+                    foundExplicit = true;
+                }
+            }
+        }
+        for (int i = 0; i < members.Count; i = i + 1) {
+            if (members[i] != leader) { members[i].ShareChoiceGroupSlot(leader); }
+        }
+    }
+    private static void CollectCloneRadios(Control node, Dict<string, List<Control>> groups, List<string> keys) {
+        if (node == null || node.Kind() == "template") { return; }
+        if ((node.Kind() == "Radio" || node.Kind() == "RadioButton") && node.BindingCount == 0 && node.name != "") {
+            List<Control> list = null;
+            if (!groups.TryGetValue(node.name, out list) || list == null) {
+                list = new List<Control>();
+                groups[node.name] = list;
+                keys.Add(node.name);
+            }
+            list.Add(node);
+        }
+        for (int i = 0; i < node.ChildCount(); i = i + 1) {
+            Html.CollectCloneRadios(node.ChildAt(i), groups, keys);
+        }
+    }
+    private static void GroupUnboundRadiosInClone(Control root) {
+        if (root == null) { return; }
+        Dict<string, List<Control>> groups = new Dict<string, List<Control>>();
+        List<string> keys = new List<string>();
+        Html.CollectCloneRadios(root, groups, keys);
+        for (int i = 0; i < keys.Count; i = i + 1) {
+            Html.ShareRadioMembers(groups[keys[i]]);
+        }
+    }
+    private static bool IsChoiceKind(string kind) {
+        return kind == "Checkbox" || kind == "Radio" || kind == "RadioButton";
+    }
+    private static bool IsLabelableTarget(Control c) {
+        if (c == null) { return false; }
+        string k = c.Kind();
+        if (Html.IsChoiceKind(k) || k == "Switch") { return true; }
+        return k != "Button" && (c.InputFocusCapabilities() & 1) != 0;
+    }
+    private static bool IsUnlabeledChoice(Control c) {
+        if (c == null || !Html.IsChoiceKind(c.Kind())) { return false; }
+        if (c.GetProp("label") != "") { return false; }
+        int indicatorCount = c.Kind() == "RadioButton" ? 0 : 1;
+        return c.ChildCount() <= indicatorCount;
+    }
+    private static void CollectLabelTargetsById(Control node, Dict<string, Control> byId) {
+        if (node == null || node.Kind() == "template") { return; }
+        string id = node.name;
+        if (id == "" && (node is Element)) { id = node.CssAttr("id"); }
+        if (id != "") {
+            if (Html.IsLabelableTarget(node)) {
+                Control existing = null;
+                if (!byId.TryGetValue(id, out existing) || !Html.IsLabelableTarget(existing)) {
+                    byId[id] = node;
+                }
+            } else if (!(node is Label) && !byId.ContainsKey(id)) {
+                byId[id] = node;
+            }
+        }
+        for (int i = 0; i < node.ChildCount(); i = i + 1) {
+            Html.CollectLabelTargetsById(node.ChildAt(i), byId);
+        }
+    }
+    private static void LinkExplicitForLabels(Control node, Dict<string, Control> byId, Dict<Control, bool> explicitTargets) {
+        if (node == null || node.Kind() == "template") { return; }
+        string forId = node.LabelForId();
+        if (forId == "" && (node is Element)) { forId = node.CssAttr("for"); }
+        if (forId != "") {
+            Control target = null;
+            if (byId.TryGetValue(forId, out target) && target != null && target != node) {
+                node.SetLabelTarget(target);
+                explicitTargets[target] = true;
+            }
+        }
+        for (int i = 0; i < node.ChildCount(); i = i + 1) {
+            Html.LinkExplicitForLabels(node.ChildAt(i), byId, explicitTargets);
+        }
+    }
+    private static Control FindFirstChoiceDescendant(Control root) {
+        for (int i = 0; i < root.ChildCount(); i = i + 1) {
+            Control c = root.ChildAt(i);
+            if (c == null || c.Kind() == "template") { continue; }
+            if (Html.IsChoiceKind(c.Kind()) || c.Kind() == "Switch") { return c; }
+            Control sub = Html.FindFirstChoiceDescendant(c);
+            if (sub != null) { return sub; }
+        }
+        return null;
+    }
+    private static Control FindFirstLabelableDescendant(Control root) {
+        for (int i = 0; i < root.ChildCount(); i = i + 1) {
+            Control c = root.ChildAt(i);
+            if (c == null || c.Kind() == "template") { continue; }
+            if (Html.IsLabelableTarget(c)) { return c; }
+            Control sub = Html.FindFirstLabelableDescendant(c);
+            if (sub != null) { return sub; }
+        }
+        return null;
+    }
+    private static void LinkWrappingLabels(Control node, Dict<Control, bool> explicitTargets) {
+        if (node == null || node.Kind() == "template") { return; }
+        if ((node is Element) && node.Kind() == "label" && node.LabelTarget() == null && node.LabelForId() == "") {
+            Control target = Html.FindFirstChoiceDescendant(node);
+            if (target == null) { target = Html.FindFirstLabelableDescendant(node); }
+            if (target != null && target != node) {
+                node.SetLabelTarget(target);
+                explicitTargets[target] = true;
+            }
+        }
+        for (int i = 0; i < node.ChildCount(); i = i + 1) {
+            Html.LinkWrappingLabels(node.ChildAt(i), explicitTargets);
+        }
+    }
+    private static bool HasInteractiveDescendantOrSelf(Control c) {
+        if (c == null) { return false; }
+        if (c.InputFocusCapabilities() != 0 || c.HasInputClick()) { return true; }
+        if (c.events != null && c.events.Count > 0) { return true; }
+        if ((c is Element) && Html.Navigable(c.CssAttr("href"))) { return true; }
+        for (int i = 0; i < c.ChildCount(); i = i + 1) {
+            if (Html.HasInteractiveDescendantOrSelf(c.ChildAt(i))) { return true; }
+        }
+        return false;
+    }
+    private static bool ContainsTextBearingChild(Control c) {
+        for (int i = 0; i < c.ChildCount(); i = i + 1) {
+            Control kid = c.ChildAt(i);
+            if (kid == null) { continue; }
+            if (kid is Label) { return true; }
+            if ((kid is Element) && ((Element)kid).FullText().Trim() != "") { return true; }
+            if (Html.ContainsTextBearingChild(kid)) { return true; }
+        }
+        return false;
+    }
+    private static bool IsCaptionLikeNode(Control c) {
+        if (c is Label) { return true; }
+        if (c is Element) {
+            string t = c.Kind();
+            if (t == "span" || t == "label" || t == "b" || t == "strong" || t == "em" || t == "small" || t == "i") {
+                return true;
+            }
+            if (((Element)c).FullText().Trim() != "") { return true; }
+            return Html.ContainsTextBearingChild(c);
+        }
+        return false;
+    }
+    private static bool IsPassiveCaptionSibling(Control c) {
+        if (c == null || c.LabelTarget() != null || c.LabelForId() != "") { return false; }
+        string k = c.Kind();
+        if (k == "template" || k == "Spacer" || k == "Divider") { return false; }
+        if (Html.HasInteractiveDescendantOrSelf(c)) { return false; }
+        return Html.IsCaptionLikeNode(c);
+    }
+    private static bool HasClassToken(string classes, string tok) {
+        if (classes == null || classes == "") { return false; }
+        return Style.Has(classes, tok);
+    }
+    private static bool IsVerticalStackContainer(Control p) {
+        if (p == null) { return true; }
+        string cls = p.Class;
+        if (Html.HasClassToken(cls, "col") || Html.HasClassToken(cls, "column")
+            || Html.HasClassToken(cls, "flex-col") || Html.HasClassToken(cls, "vbox")
+            || Html.HasClassToken(cls, "stack")) {
+            return true;
+        }
+        if (p.StyleFlexDir() == 1) { return true; }
+        if (p.inlineStyleCss != null && p.inlineStyleCss != "") {
+            string low = p.inlineStyleCss.ToLower();
+            if (low.IndexOf("flex-direction: column") >= 0 || low.IndexOf("flex-direction:column") >= 0) {
+                return true;
+            }
+        }
+        if (Html.HasClassToken(cls, "row") || Html.HasClassToken(cls, "flex-row") || Html.HasClassToken(cls, "hbox")) {
+            return false;
+        }
+        string k = p.Kind();
+        if (k == "Column" || k == "ScrollColumn" || k == "Panel" || k == "FormGroup"
+            || k == "Card" || k == "Modal" || k == "Drawer" || k == "TabPane" || k == "CollapseItem"
+            || k == "body" || k == "form" || k == "section" || k == "main" || k == "article") {
+            return true;
+        }
+        return false;
+    }
+    private static void LinkAdjacentSiblingChoiceLabels(Control parent, Dict<Control, bool> explicitTargets) {
+        if (parent == null || parent.Kind() == "template") { return; }
+        int n = parent.ChildCount();
+        for (int i = 0; i < n; i = i + 1) {
+            Html.LinkAdjacentSiblingChoiceLabels(parent.ChildAt(i), explicitTargets);
+        }
+        if ((parent is Element) && parent.Kind() == "label") { return; }
+        string pk = parent.Kind();
+        if (Html.IsChoiceKind(pk) || pk == "Button" || pk == "ChoiceGroup"
+            || pk == "RadioGroup" || pk == "CheckboxGroup") { return; }
+        if (Html.IsVerticalStackContainer(parent)) { return; }
+        int choiceCount = 0;
+        for (int i = 0; i < n; i = i + 1) {
+            Control kid = parent.ChildAt(i);
+            if (kid != null && Html.IsChoiceKind(kid.Kind())) { choiceCount = choiceCount + 1; }
+        }
+        if (choiceCount == 0) { return; }
+        for (int i = 0; i < n; i = i + 1) {
+            Control child = parent.ChildAt(i);
+            if (!Html.IsUnlabeledChoice(child) || explicitTargets.ContainsKey(child)) { continue; }
+            bool boundAfter = false;
+            if (i + 1 < n) {
+                Control next = parent.ChildAt(i + 1);
+                if (Html.IsPassiveCaptionSibling(next)) {
+                    next.SetLabelTarget(child);
+                    boundAfter = true;
+                }
+            }
+            if ((!boundAfter || (i - 1 == 0 && choiceCount == 1)) && i - 1 >= 0) {
+                Control prev = parent.ChildAt(i - 1);
+                if (Html.IsPassiveCaptionSibling(prev)) {
+                    prev.SetLabelTarget(child);
+                }
+            }
+        }
+    }
+    public static void LinkChoiceLabels(Control root) {
+        if (root == null) { return; }
+        Dict<string, Control> byId = new Dict<string, Control>();
+        Dict<Control, bool> explicitTargets = new Dict<Control, bool>();
+        Html.CollectLabelTargetsById(root, byId);
+        Html.LinkExplicitForLabels(root, byId, explicitTargets);
+        Html.LinkWrappingLabels(root, explicitTargets);
+        Html.LinkAdjacentSiblingChoiceLabels(root, explicitTargets);
     }
     private static void AddDocumentText(Control c, string text) {
         if (c is Element) {
+            if (c.Kind() == "label") {
+                string lv = text.Trim();
+                if (lv != "") { ((Element)c).AddKid(new Label(lv)); }
+                return;
+            }
             ((Element)c).AddText(text);
             return;
         }
@@ -256,6 +537,13 @@ public partial class Html {
             case "TabPane":
                 if (c.GetProp("text") == "") { c.SetProp("text", value); }
                 break;
+            case "Checkbox":
+            case "Radio":
+            case "RadioButton": {
+                string priorLbl = c.GetProp("label");
+                c.SetProp("label", priorLbl == "" ? value : priorLbl + " " + value);
+                break;
+            }
             default:
                 // p/h1–h6 经 TagToKind 落到 Typography（Label 族），正文在 items
                 // 而非 n.text：不在这里接，标题/段落文字整段丢失、只剩空框。
@@ -312,6 +600,17 @@ public partial class Html {
         }
         Tooltip.RequestBox(app, c.bx, c.by, c.bw, c.bh, tip,
             Tooltip.Bottom(), app.Scale(260));
+    }
+    public static void AddBaseInlineCss(HtmlDoc doc, Control c, string decl) {
+        if (c == null || decl == "") { return; }
+        if (doc != null) {
+            string gen = "zgen-" + Convert.ToString(doc.gen);
+            doc.gen = doc.gen + 1;
+            c.AddClass(gen);
+            doc.css = "." + gen + " { " + decl + " }\n" + doc.css;
+        } else {
+            c.inlineStyleCss = decl + "; " + c.inlineStyleCss;
+        }
     }
     public static void AddInlineCss(HtmlDoc doc, Control c, string decl) {
         if (c == null || decl == "") { return; }
@@ -379,12 +678,21 @@ public partial class Html {
     }
     public static Control Clone(Control c) {
         Html.InstallDocument();
+        Control cloned = Html.CloneSubtree(c);
+        if (cloned != null) {
+            Html.GroupUnboundRadiosInClone(cloned);
+            Html.LinkChoiceLabels(cloned);
+        }
+        return cloned;
+    }
+    private static Control CloneSubtree(Control c) {
         if (c == null) { return null; }
         if (c is Element) {
             Element src = (Element)c;
             Element el = new Element();
             el.InitElement(src.Kind(), src.name);
             el.CopyAttrsFrom(src);
+            el.SetLabelForId(src.LabelForId());
             el.SetText(src.Text());
             el.Class = src.Class;
             el.prefW = src.prefW;
@@ -405,7 +713,7 @@ public partial class Html {
                 for (int i = 0; i < src.elOrder.Count; i = i + 1) {
                     FlowEntry o = src.elOrder[i];
                     if (o.kid != null) {
-                        Control kid = Html.Clone(o.kid);
+                        Control kid = Html.CloneSubtree(o.kid);
                         if (kid != null) { el.AddKid(kid); }
                     } else {
                         el.AddText(o.text);
@@ -414,7 +722,7 @@ public partial class Html {
             } else {
                 List<Control> kids = src.SnapshotChildren();
                 for (int i = 0; i < kids.Count; i = i + 1) {
-                    Control kid = Html.Clone(kids[i]);
+                    Control kid = Html.CloneSubtree(kids[i]);
                     if (kid != null) { el.AddKid(kid); }
                 }
             }
@@ -433,6 +741,7 @@ public partial class Html {
             n.SetProp(ps[i].key, c.GetProp(ps[i].key));
         }
         n.name = c.name;
+        n.SetLabelForId(c.LabelForId());
         n.Class = c.Class;
         n.prefW = c.prefW;
         n.prefH = c.prefH;
@@ -448,7 +757,7 @@ public partial class Html {
         for (int ei = 0; ei < c.events.Count; ei = ei + 1) {
             n.SetHandler(c.events[ei].key, c.events[ei].val);
         }
-        c.CloneContentTo(n, Html.Clone);
+        c.CloneContentTo(n, Html.CloneSubtree);
         return n;
     }
     static ControlEvent WrapModifier(Action a, string mod) {

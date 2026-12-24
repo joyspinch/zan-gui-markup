@@ -1,0 +1,263 @@
+// 单选（Radio）与多选（Checkbox）全形态关联标签点击一致性回归：
+// 1) 内置 label 属性（<input type="checkbox/radio" label="...">）：点击右侧文字区、以及文字按下→框上抬起跨部件连贯触发；
+// 2) 内文标签（<checkbox>内文</checkbox> / <radio option="2">内文</radio>）：自动落入 label 属性且点击文字可切换；
+// 3) 标准 HTML <label for="id">：跨容器点击标签切换目标单选/多选、获焦、手型光标(0)、悬停/按下联动与跨控件按下抬起；
+// 4) 标准 HTML 包裹式 <label><input type="checkbox/radio" /> 文案</label>：点击文案切换一次，直接点击方框只切换一次（零双重翻转），
+//    并验证布尔 checked 属性与未绑定同名 name="ug" 单选互斥分组；
+// 5) 真实业务相邻兄弟标签：
+//    - <Row><input type="radio" /><span>指定溢价</span><input type="text" /><label>元</label></Row>（仅“指定溢价”关联，“元”不误关联）；
+//    - <Row><label>保持上次登录</label><input type="checkbox" /><label>有效期内自动登录</label></Row>（前后双标签均可切换）；
+//    - <div class="row"><input type="checkbox" /><div class="col"><label>主标题</label><label>副说明</label></div></div>（被动文字栈关联）；
+//    - 交互兄弟保护（相邻 <button> 或带 @click 的 <span> 绝不被劫持）与 disabled 禁用态保护（手型为 -1 且点击标签不触发）；
+// 6) <template data-for> 克隆行内相邻标签各自独立关联当行复选框；
+// 7) 代码侧 FormGroup + FormItem("订阅系统通知", new Checkbox()) 点击左侧表单项标题联动切换复选框；
+// 8) 同时覆盖 [HtmlView] 编译期 AOT 通道与 Html.Load 运行期解析通道的一致性。
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Zan.Gui;
+using Zan.Gui.Widget;
+using Zan.Gui.Markup;
+using Zan.Gui.Markup.Forms;
+
+class ChoiceTplRow {
+    public bool picked = false;
+    public string title = "";
+}
+
+[HtmlView("choice_label_click_test.html")]
+partial class Choice_label_click_test : Form {
+    public bool builtinChk = false;
+    public int builtinRad = 0;
+    public bool innerChk = false;
+    public int innerRad = 1;
+    public bool forFlag = false;
+    public int forChanges = 0;
+    public bool wrapFlag = false;
+    public int sibMode = 0;
+    public bool keepLogin = false;
+    public bool cleanCache = false;
+    public int btnClicks = 0;
+    public int spanClicks = 0;
+    public List<object> rows = new List<object>();
+
+    void OnForChange() { forChanges = forChanges + 1; }
+    void OnBtnNeg() { btnClicks = btnClicks + 1; }
+    void OnSpanAct() { spanClicks = spanClicks + 1; }
+
+    static int fails;
+    static void Check(bool ok, string msg) {
+        if (!ok) {
+            fails = fails + 1;
+            Console.WriteLine("CHOICE_LABEL_CLICK_FAIL: " + msg);
+        }
+    }
+
+    static Control Pick(Control root, string id) {
+        Control c = root != null ? root.Find(id) : null;
+        Check(c != null, "missing control #" + id);
+        if (c == null) { return new Panel(); }
+        return c;
+    }
+
+    static void ClickAt(Form win, int x, int y) {
+        win.ProcessOffscreenInput(1, x, y, 0, 0, 0, 0);
+        win.ProcessOffscreenInput(2, x, y, 0, 0, 0, 0);
+        win.ProcessOffscreenInput(3, x, y, 0, 0, 0, 0);
+        win.CaptureSnapshot();
+    }
+
+    static void DragClick(Form win, int downX, int downY, int upX, int upY) {
+        win.ProcessOffscreenInput(1, downX, downY, 0, 0, 0, 0);
+        win.ProcessOffscreenInput(2, downX, downY, 0, 0, 0, 0);
+        win.ProcessOffscreenInput(1, upX, upY, 0, 0, 0, 0);
+        win.ProcessOffscreenInput(3, upX, upY, 0, 0, 0, 0);
+        win.CaptureSnapshot();
+    }
+
+    static void ClickCenter(Form win, Control c) {
+        Check(c.bw > 0 && c.bh > 0, "control has non-empty bounds: " + c.Kind() + " " + c.name);
+        ClickAt(win, c.bx + c.bw / 2, c.by + c.bh / 2);
+    }
+
+    static int EffectiveCursorAt(Control root, int x, int y) {
+        Control node = root.HitTest(x, y, 0);
+        while (node != null) {
+            if (node.IsDisabled()) { return -1; }
+            int cur = node.PointerCursor();
+            if (cur >= 0) { return cur; }
+            node = node.parent;
+        }
+        return -1;
+    }
+
+    static void VerifyRuntimeChannel() {
+        Html.Install();
+        HtmlDoc rtDoc = Html.Parse(
+            "<div class=\"col\" style=\"display: flex; flex-direction: column; gap: 6px;\">"
+            + "<Row><input id=\"rtChk\" type=\"checkbox\" /><label id=\"rtFor\" for=\"rtChk\">运行期for</label></Row>"
+            + "<Row><label id=\"rtWrap\"><input id=\"rtWrapChk\" type=\"checkbox\" /> 运行期包裹</label></Row>"
+            + "<Row><checkbox id=\"rtInner\">运行期内文</checkbox></Row>"
+            + "<Row><input id=\"rtRad1\" type=\"radio\" name=\"rtg\" option=\"1\" /><span>单选1</span>"
+            + "<input id=\"rtRad2\" type=\"radio\" name=\"rtg\" option=\"2\" checked /><span id=\"rtSpan2\">单选2</span></Row>"
+            + "</div>", "", null);
+        Control r = rtDoc.root;
+        Checkbox rtChk = (Checkbox)Pick(r, "rtChk");
+        Control rtFor = Pick(r, "rtFor");
+        Control rtWrap = Pick(r, "rtWrap");
+        Checkbox rtWrapChk = (Checkbox)Pick(r, "rtWrapChk");
+        Checkbox rtInner = (Checkbox)Pick(r, "rtInner");
+        Radio rtRad1 = (Radio)Pick(r, "rtRad1");
+        Radio rtRad2 = (Radio)Pick(r, "rtRad2");
+        Control rtSpan2 = Pick(r, "rtSpan2");
+        Check(rtFor.LabelTarget() == rtChk, "runtime <label for> links target");
+        Check(rtWrap.LabelTarget() == rtWrapChk, "runtime wrapping <label> links target");
+        Check(rtInner.Str() == "运行期内文", "runtime <checkbox> inner text populates label");
+        Check(!rtRad1.IsSelected() && rtRad2.IsSelected() && rtSpan2.LabelTarget() == rtRad2,
+              "runtime unbound radio group + checked + adjacent span");
+    }
+
+    static void Main() {
+        fails = 0;
+        Choice_label_click_test win = new Choice_label_click_test();
+        ChoiceTplRow r0 = new ChoiceTplRow();
+        r0.picked = false;
+        r0.title = "模板首行";
+        ChoiceTplRow r1 = new ChoiceTplRow();
+        r1.picked = false;
+        r1.title = "模板次行";
+        win.rows.Add(r0);
+        win.rows.Add(r1);
+
+        win.ShowOffscreen();
+
+        // 挂载代码侧 FormGroup + FormItem(label, Checkbox)
+        Control formHost = Pick(win.docRoot, "formHost");
+        FormGroup fg = new FormGroup();
+        fg.LabelWidth(96);
+        Checkbox formChk = new Checkbox();
+        FormItem fi = new FormItem("订阅系统通知", formChk);
+        fg.Add(fi);
+        formHost.Add(fg);
+
+        win.CaptureSnapshot();
+        Control root = win.docRoot;
+        App app = win.GetApp();
+
+        // 1. 内置 label="..."：点击最右侧文字区 + 跨部件（文字按下→选择框抬起）
+        Checkbox bChk = (Checkbox)Pick(root, "bChk");
+        Radio bRad2 = (Radio)Pick(root, "bRad2");
+        Check(bChk.bw > 50, "builtin checkbox includes label text width");
+        ClickAt(win, bChk.bx + bChk.bw - 6, bChk.by + bChk.bh / 2);
+        Check(bChk.IsChecked() && win.builtinChk, "clicking builtin checkbox text checks it");
+        Control bChkBox = bChk.ChildAt(0);
+        DragClick(win, bChk.bx + bChk.bw - 6, bChk.by + bChk.bh / 2,
+                  bChkBox.bx + bChkBox.bw / 2, bChkBox.by + bChkBox.bh / 2);
+        Check(!bChk.IsChecked() && !win.builtinChk, "press on builtin text + release on box toggles cleanly");
+        ClickAt(win, bRad2.bx + bRad2.bw - 6, bRad2.by + bRad2.bh / 2);
+        Check(bRad2.IsSelected() && win.builtinRad == 2, "clicking builtin radio text selects option 2");
+
+        // 2. <checkbox>内文</checkbox> 与 <radio>内文</radio>
+        Checkbox iChk = (Checkbox)Pick(root, "iChk");
+        Radio iRad1 = (Radio)Pick(root, "iRad1");
+        Radio iRad2 = (Radio)Pick(root, "iRad2");
+        Check(iChk.Str() == "内文多选标签" && iChk.bw > 50, "inner text populates Checkbox.label");
+        ClickAt(win, iChk.bx + iChk.bw - 6, iChk.by + iChk.bh / 2);
+        Check(iChk.IsChecked() && win.innerChk, "clicking <checkbox> inner text toggles checkbox");
+        ClickAt(win, iRad2.bx + iRad2.bw - 6, iRad2.by + iRad2.bh / 2);
+        Check(iRad2.IsSelected() && !iRad1.IsSelected() && win.innerRad == 2, "clicking <radio> inner text selects radio and deselects sibling");
+
+        // 3. 标准 <label for="id">：光标、悬停状态联动、点击获焦+切换+@change+跨控件拖拽点击
+        Checkbox chkFor = (Checkbox)Pick(root, "chkFor");
+        Control lblFor = Pick(root, "lblFor");
+        int lblForX = lblFor.bx + lblFor.bw / 2;
+        int lblForY = lblFor.by + lblFor.bh / 2;
+        Check(EffectiveCursorAt(root, lblForX, lblForY) == 0, "<label for> exposes pointer cursor");
+        win.ProcessOffscreenInput(1, lblForX, lblForY, 0, 0, 0, 0);
+        Check(chkFor.IsHovered(app), "hovering <label for> highlights target indicator");
+        ClickCenter(win, lblFor);
+        Check(chkFor.IsChecked() && win.forFlag && win.forChanges == 1, "<label for> click toggles target and fires @change");
+        Check(app.FocusedControl() == chkFor, "<label for> click focuses target checkbox");
+        DragClick(win, lblForX, lblForY, chkFor.bx + chkFor.bw / 2, chkFor.by + chkFor.bh / 2);
+        Check(!chkFor.IsChecked() && !win.forFlag && win.forChanges == 2, "press on <label for> + release on checkbox toggles");
+
+        // 4. 包裹式 <label><input ... /> 文案</label> + 布尔 checked + 同名未绑定 radio 互斥
+        Control wrapLbl = Pick(root, "wrapLbl");
+        Checkbox wrapChk = (Checkbox)Pick(root, "wrapChk");
+        Check(wrapLbl.bw > wrapChk.bw + 20, "wrapping <label> lays out input and caption horizontally");
+        ClickAt(win, wrapLbl.bx + wrapLbl.bw - 6, wrapLbl.by + wrapLbl.bh / 2);
+        Check(wrapChk.IsChecked() && win.wrapFlag, "clicking wrapping <label> caption checks wrapped checkbox once");
+        ClickCenter(win, wrapChk);
+        Check(!wrapChk.IsChecked() && !win.wrapFlag, "clicking wrapped checkbox box directly toggles once (no double toggle)");
+
+        Radio wrapRad1 = (Radio)Pick(root, "wrapRad1");
+        Radio wrapRad2 = (Radio)Pick(root, "wrapRad2");
+        Control wrapRadLbl1 = Pick(root, "wrapRadLbl1");
+        Check(!wrapRad1.IsSelected() && wrapRad2.IsSelected(), "boolean checked attribute selects unbound radio 2");
+        ClickAt(win, wrapRadLbl1.bx + wrapRadLbl1.bw - 6, wrapRadLbl1.by + wrapRadLbl1.bh / 2);
+        Check(wrapRad1.IsSelected() && !wrapRad2.IsSelected(), "clicking wrapping label selects unbound radio 1 and unselects radio 2");
+
+        // 5. 相邻被动标签自动关联 & 非相邻标签隔离
+        Radio radSib1 = (Radio)Pick(root, "radSib1");
+        Control spanSib1 = Pick(root, "spanSib1");
+        Control lblUnit = Pick(root, "lblUnit");
+        Check(spanSib1.LabelTarget() == radSib1, "adjacent <span> auto-associates with unlabeled radio");
+        Check(lblUnit.LabelTarget() == null, "label after <input type=text> does not associate with radio");
+        Check(EffectiveCursorAt(root, lblUnit.bx + lblUnit.bw / 2, lblUnit.by + lblUnit.bh / 2) == -1, "unit label keeps default cursor");
+        ClickCenter(win, spanSib1);
+        Check(radSib1.IsSelected() && win.sibMode == 1, "clicking adjacent <span> selects radio and updates bind");
+
+        // 前后双标签行（如 Setting.html 保持上次登录）
+        Checkbox chkDual = (Checkbox)Pick(root, "chkDual");
+        Control lblLead = Pick(root, "lblLead");
+        Control lblTrail = Pick(root, "lblTrail");
+        ClickCenter(win, lblLead);
+        Check(chkDual.IsChecked() && win.keepLogin, "clicking leading row label toggles single row checkbox");
+        ClickCenter(win, lblTrail);
+        Check(!chkDual.IsChecked() && !win.keepLogin, "clicking trailing description label toggles single row checkbox");
+
+        // 被动多行说明栈（div.col > label + label）
+        Checkbox chkStack = (Checkbox)Pick(root, "chkStack");
+        Control lblStackSub = Pick(root, "lblStackSub");
+        ClickCenter(win, lblStackSub);
+        Check(chkStack.IsChecked() && win.cleanCache, "clicking sub-label inside passive sibling stack toggles checkbox");
+
+        // 交互兄弟不被劫持 & disabled 禁用态不受标签点击影响
+        Checkbox chkNeg = (Checkbox)Pick(root, "chkNeg");
+        Control btnNeg = Pick(root, "btnNeg");
+        Checkbox chkNeg2 = (Checkbox)Pick(root, "chkNeg2");
+        Control spanAct = Pick(root, "spanAct");
+        Checkbox chkDis = (Checkbox)Pick(root, "chkDis");
+        Control lblDis = Pick(root, "lblDis");
+        Check(btnNeg.LabelTarget() == null && spanAct.LabelTarget() == null, "interactive siblings are never hijacked as labels");
+        ClickCenter(win, btnNeg);
+        ClickCenter(win, spanAct);
+        Check(!chkNeg.IsChecked() && !chkNeg2.IsChecked() && win.btnClicks == 1 && win.spanClicks == 1,
+              "clicking interactive siblings invokes their own handlers without toggling adjacent checkboxes");
+        Check(EffectiveCursorAt(root, lblDis.bx + lblDis.bw / 2, lblDis.by + lblDis.bh / 2) == -1, "disabled target label shows default cursor");
+        ClickCenter(win, lblDis);
+        Check(!chkDis.IsChecked(), "clicking label of disabled checkbox is a no-op");
+
+        // 6. <template data-for> 克隆行各自关联本行复选框
+        Control tplHost = Pick(root, "tplHost");
+        Check(tplHost.ChildCount() == 3, "template expanded 2 rows after <template>");
+        Control clonedRow0 = tplHost.ChildAt(1);
+        Control clonedRow1 = tplHost.ChildAt(2);
+        Checkbox cRow0Chk = (Checkbox)clonedRow0.ChildAt(0);
+        Checkbox cRow1Chk = (Checkbox)clonedRow1.ChildAt(0);
+        Control cRow1Lbl = clonedRow1.ChildAt(1);
+        ClickCenter(win, cRow1Lbl);
+        Check(!cRow0Chk.IsChecked() && cRow1Chk.IsChecked() && !r0.picked && r1.picked,
+              "clicking cloned template row 1 label toggles only row 1");
+
+        // 7. 代码侧 FormItem("订阅系统通知", formChk) 点击左侧标题切换复选框
+        Control fiCaption = fi.ChildAt(0);
+        ClickCenter(win, fiCaption);
+        Check(formChk.IsChecked(), "clicking FormItem caption toggles Checkbox field");
+
+        // 8. 运行期 Html.Parse 通道同步对账
+        VerifyRuntimeChannel();
+
+        if (fails == 0) { Console.WriteLine("CHOICE_LABEL_CLICK_OK"); }
+    }
+}

@@ -1,0 +1,60 @@
+<body data-win-w="640" data-win-h="760" style="padding: 8px;">
+<div class="col" style="display: flex; flex-direction: column; gap: 6px;">
+  <Row style="gap: 12px; align-items: center;">
+    <input id="bChk" type="checkbox" label="内置多选文字" bind="builtinChk" />
+    <input id="bRad1" type="radio" option="1" label="内置单选一" bind="builtinRad" />
+    <input id="bRad2" type="radio" option="2" label="内置单选二" bind="builtinRad" />
+  </Row>
+  <Row style="gap: 12px; align-items: center;">
+    <checkbox id="iChk" bind="innerChk">内文多选标签</checkbox>
+    <radio id="iRad1" option="1" bind="innerRad">内文单选一</radio>
+    <radio id="iRad2" option="2" bind="innerRad">内文单选二</radio>
+  </Row>
+  <Row style="gap: 12px; align-items: center;">
+    <input id="chkFor" type="checkbox" bind="forFlag" @change="OnForChange" />
+    <div class="row" style="display: flex; flex-direction: row;">
+      <label id="lblFor" for="chkFor">跨层级显式for标签</label>
+    </div>
+  </Row>
+  <Row style="gap: 16px; align-items: center;">
+    <label id="wrapLbl"><input id="wrapChk" type="checkbox" bind="wrapFlag" /> 包裹式多选文案</label>
+    <label id="wrapRadLbl1"><input id="wrapRad1" type="radio" name="ug" option="1" /> 未绑定单选A</label>
+    <label id="wrapRadLbl2"><input id="wrapRad2" type="radio" name="ug" option="2" checked /> 未绑定单选B</label>
+  </Row>
+  <Row style="gap: 8px; align-items: center;">
+    <input id="radSib1" type="radio" option="1" bind="sibMode" />
+    <span id="spanSib1">指定溢价</span>
+    <input id="txtPrice" type="text" style="width: 60px;" />
+    <label id="lblUnit">元</label>
+  </Row>
+  <Row style="gap: 8px; align-items: center;">
+    <label id="lblLead" style="width: 96px;">保持上次登录</label>
+    <input id="chkDual" type="checkbox" bind="keepLogin" />
+    <label id="lblTrail">有效期内保持自动登录</label>
+  </Row>
+  <div class="row" style="display: flex; flex-direction: row; gap: 8px; align-items: center;">
+    <input id="chkStack" type="checkbox" bind="cleanCache" />
+    <div id="colStack" class="col" style="display: flex; flex-direction: column;">
+      <label id="lblStackTitle">浏览器缓存</label>
+      <label id="lblStackSub">浏览器缓存文件与临时数据</label>
+    </div>
+  </div>
+  <Row style="gap: 8px; align-items: center;">
+    <input id="chkNeg" type="checkbox" />
+    <button id="btnNeg" @click="OnBtnNeg">独立按钮</button>
+    <input id="chkNeg2" type="checkbox" />
+    <span id="spanAct" @click="OnSpanAct">独立事件文本</span>
+    <input id="chkDis" type="checkbox" disabled />
+    <label id="lblDis">禁用多选标签</label>
+  </Row>
+  <div id="tplHost" class="col" style="display: flex; flex-direction: column; gap: 4px;">
+    <template data-for="rows">
+      <div class="row" style="display: flex; flex-direction: row; gap: 6px; align-items: center;">
+        <input type="checkbox" bind="picked" />
+        <label bind="title"></label>
+      </div>
+    </template>
+  </div>
+  <div id="formHost"></div>
+</div>
+</body>

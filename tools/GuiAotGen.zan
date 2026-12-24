@@ -613,6 +613,7 @@ public class GuiAotGen {
 
     private static string QualifyWidgetType(string wType) {
         if (wType == "Element") { return "Zan.Gui.Element"; }
+        if (wType == "RadioButton") { return "Zan.Gui.Widget.Radio"; }
         if (wType == "ChartHost") { return "Zan.Gui.Charts.ChartHost"; }
         if (wType == "DataGrid") { return "Zan.Gui.DataTable.DataGrid<object>"; }
         if (wType == "WebViewBox") { return "Zan.Gui.WebView.WebViewBox"; }
@@ -659,7 +660,7 @@ public class GuiAotGen {
             case "input":
                 canonicalName = "Change";
                 isDirectProp = widgetType == "Input" || widgetType == "TextArea" || widgetType == "Checkbox"
-                    || widgetType == "Switch" || widgetType == "Radio" || widgetType == "Slider"
+                    || widgetType == "Switch" || widgetType == "Radio" || widgetType == "RadioButton" || widgetType == "Slider"
                     || widgetType == "SelectBox" || widgetType == "InputNumber" || widgetType == "Tag";
                 return "Change";
             case "submit":
@@ -743,6 +744,88 @@ public class GuiAotGen {
         return sb.ToString();
     }
 
+    private static int RadioScopeNode(WDoc wd, int idx) {
+        int p = wd.nodes[idx].parent;
+        while (p >= 0 && p < wd.nodes.Count) {
+            string t = wd.nodes[p].tag;
+            if (t == "form" || t == "template") { return p; }
+            p = wd.nodes[p].parent;
+        }
+        return -1;
+    }
+
+    private static bool NodeHasBindAttr(WNode n) {
+        if (n == null || n.attrs == null) { return false; }
+        for (int i = 0; i < n.attrs.Count; i = i + 1) {
+            string k = n.attrs[i].name;
+            if (k == "bind" || k.StartsWith("bind:") || (k.Length > 1 && (k[0] & 255) == 58)) { return true; }
+        }
+        return false;
+    }
+
+    private static bool NodeHasCheckedTrue(WNode n) {
+        if (n == null || n.attrs == null) { return false; }
+        for (int i = 0; i < n.attrs.Count; i = i + 1) {
+            if (n.attrs[i].name.ToLower() == "checked") {
+                string cv = n.attrs[i].val != null ? n.attrs[i].val.Trim().ToLower() : "";
+                return cv == "" || cv == "true" || cv == "1" || cv == "checked";
+            }
+        }
+        return false;
+    }
+
+    private static void EmitUnboundRadioGroups(WDoc wd, bool[] inTemplate, string[] widgetTypes, string[] varNames, StringBuilder bodySb) {
+        int nodeCnt = wd.nodes.Count;
+        Dict<string, List<int>> groups = null;
+        List<string> keys = null;
+        for (int ni = 0; ni < nodeCnt; ni = ni + 1) {
+            if (inTemplate[ni]) { continue; }
+            string wt = widgetTypes[ni];
+            if (wt != "Radio" && wt != "RadioButton") { continue; }
+            WNode n = wd.nodes[ni];
+            if (GuiAotGen.NodeHasBindAttr(n)) { continue; }
+            string grp = HtmlText.NodeAttr(n.attrs, "name");
+            if (grp == "") { continue; }
+            string skey = Convert.ToString(GuiAotGen.RadioScopeNode(wd, ni)) + ":" + grp;
+            if (groups == null) {
+                groups = new Dict<string, List<int>>();
+                keys = new List<string>();
+            }
+            List<int> list = null;
+            if (!groups.TryGetValue(skey, out list) || list == null) {
+                list = new List<int>();
+                groups[skey] = list;
+                keys.Add(skey);
+            }
+            list.Add(ni);
+        }
+        if (keys == null) { return; }
+        for (int ki = 0; ki < keys.Count; ki = ki + 1) {
+            List<int> members = groups[keys[ki]];
+            if (members == null || members.Count <= 1) { continue; }
+            int leader = members[0];
+            bool foundExplicit = false;
+            for (int mi = 0; mi < members.Count; mi = mi + 1) {
+                int idx = members[mi];
+                WNode mn = wd.nodes[idx];
+                string opt = HtmlText.NodeAttr(mn.attrs, "option");
+                bool isSel = GuiAotGen.NodeHasCheckedTrue(mn) || (opt == "" || opt == "0");
+                if (GuiAotGen.NodeHasCheckedTrue(mn)) {
+                    leader = idx;
+                    foundExplicit = true;
+                } else if (!foundExplicit && isSel) {
+                    leader = idx;
+                }
+            }
+            for (int mi = 0; mi < members.Count; mi = mi + 1) {
+                int idx = members[mi];
+                if (idx != leader) {
+                    bodySb.Append("        " + varNames[idx] + ".ShareChoiceGroupSlot(" + varNames[leader] + ");\n");
+                }
+            }
+        }
+    }
+
     private static void GenerateForClass(AotClassMeta cls, string rodataBase, GuiAotDiagBag diags, StringBuilder genOut) {
         string htmlPath = GuiAotGen.ResolveHtmlPath(cls);
         if (!File.Exists(htmlPath)) {
@@ -775,10 +858,12 @@ public class GuiAotGen {
         GuiAotGen.MarkTemplateSubtree(wd, 0, false, inTemplate);
         string[] varNames = new string[nodeCnt];
         string[] widgetTypes = new string[nodeCnt];
+        bool[] compositeLabels = new bool[nodeCnt];
         List<string> idFieldDecls = new List<string>();
         HashSet<string> seenIds = new HashSet<string>();
         List<AotBindSpec> binds = new List<AotBindSpec>();
         StringBuilder bodySb = new StringBuilder();
+        StringBuilder baseCssSb = new StringBuilder();
         StringBuilder inlineCssSb = new StringBuilder();
         int searchCursor = 0;
 
@@ -788,7 +873,9 @@ public class GuiAotGen {
             string id = HtmlText.NodeAttr(n.attrs, "id");
             string typeAttr = HtmlText.NodeAttr(n.attrs, "type");
             bool unknownZan = false;
-            string wType = GuiAotGen.ResolveWidgetType(tag, typeAttr, out unknownZan);
+            bool compLbl = tag.ToLower() == "label" && Html.HasElementChild(n);
+            compositeLabels[ni] = compLbl;
+            string wType = compLbl ? "Element" : GuiAotGen.ResolveWidgetType(tag, typeAttr, out unknownZan);
             widgetTypes[ni] = wType;
             varNames[ni] = "n" + Convert.ToString(ni);
 
@@ -830,7 +917,7 @@ public class GuiAotGen {
                 }
             }
 
-            GuiAotGen.EmitNodeConstruction(ni, n, wd, varNames[ni], wType, id, typeAttr, inTemplate[ni], cls, htmlPath, rawHtml, tagLine, tagCol, idFieldDecls, binds, diags, bodySb, inlineCssSb);
+            GuiAotGen.EmitNodeConstruction(ni, n, wd, varNames[ni], wType, compLbl, id, typeAttr, inTemplate[ni], cls, htmlPath, rawHtml, tagLine, tagCol, idFieldDecls, binds, diags, bodySb, baseCssSb, inlineCssSb);
         }
 
         if (diags.ErrorCount > 0) { return; }
@@ -840,6 +927,9 @@ public class GuiAotGen {
         string rodataMount = "";
         string fallbackCss = "";
         string combinedCss = wd.css != null ? wd.css : "";
+        if (baseCssSb.Length > 0) {
+            combinedCss = baseCssSb.ToString() + "\n" + combinedCss;
+        }
         if (inlineCssSb.Length > 0) {
             combinedCss = combinedCss + "\n" + inlineCssSb.ToString();
         }
@@ -879,6 +969,7 @@ public class GuiAotGen {
             WNode n = wd.nodes[ni];
             string pVar = varNames[ni];
             string pType = widgetTypes[ni];
+            bool pCompLbl = compositeLabels[ni];
             if (pType == "SelectBox") { continue; }
             if (pType == "Tabs") {
                 int slotIdx = 0;
@@ -915,6 +1006,8 @@ public class GuiAotGen {
                 }
                 continue;
             }
+            string choiceLblAcc = "";
+            string textPropAcc = "";
             for (int ci = 0; ci < n.items.Count; ci = ci + 1) {
                 WItem it = n.items[ci];
                 if (it.kid >= 0 && it.kid < nodeCnt) {
@@ -923,11 +1016,38 @@ public class GuiAotGen {
                     } else {
                         bodySb.Append("        " + pVar + ".Add(" + varNames[it.kid] + ");\n");
                     }
-                } else if (pType == "Element" && it.text != null && it.text != "") {
-                    bodySb.Append("        " + pVar + ".AddText(" + GuiAotGen.Quote(it.text) + ");\n");
+                } else if (it.text != null && it.text != "") {
+                    if (pType == "Element") {
+                        if (pCompLbl) {
+                            string lv = it.text.Trim();
+                            if (lv != "") {
+                                bodySb.Append("        " + pVar + ".AddKid(new Zan.Gui.Widget.Label(" + GuiAotGen.Quote(lv) + "));\n");
+                            }
+                        } else {
+                            bodySb.Append("        " + pVar + ".AddText(" + GuiAotGen.Quote(it.text) + ");\n");
+                        }
+                    } else if (pType == "Checkbox" || pType == "Radio" || pType == "RadioButton") {
+                        string lv = it.text.Trim();
+                        if (lv != "") {
+                            choiceLblAcc = choiceLblAcc == "" ? lv : (choiceLblAcc + " " + lv);
+                        }
+                    } else if (pType == "Typography" || pType == "TableCell" || pType == "TabPane") {
+                        string tv = it.text.Trim();
+                        if (tv != "") {
+                            textPropAcc = textPropAcc == "" ? tv : (textPropAcc + " " + tv);
+                        }
+                    }
                 }
             }
+            if (choiceLblAcc != "") {
+                bodySb.Append("        " + pVar + ".SetProp(\"label\", " + GuiAotGen.Quote(choiceLblAcc) + ");\n");
+            }
+            if (textPropAcc != "") {
+                bodySb.Append("        " + pVar + ".SetProp(\"text\", " + GuiAotGen.Quote(textPropAcc) + ");\n");
+            }
         }
+
+        GuiAotGen.EmitUnboundRadioGroups(wd, inTemplate, widgetTypes, varNames, bodySb);
 
         // Assemble final partial class
         if (cls.Ns != "") {
@@ -959,6 +1079,7 @@ public class GuiAotGen {
                 + GuiAotGen.Quote(rodataMount) + ", " + GuiAotGen.Quote(scopeCls) + ", " + GuiAotGen.Quote(fallbackCss) + ");\n");
             genOut.Append("        }\n");
         }
+        genOut.Append("        Html.LinkChoiceLabels(n0);\n");
         genOut.Append("        return n0;\n");
         genOut.Append("    }\n");
 
@@ -1070,17 +1191,27 @@ public class GuiAotGen {
     }
 
     private static void EmitNodeConstruction(
-        int ni, WNode n, WDoc wd, string varName, string wType, string id, string typeAttr, bool insideTemplate,
+        int ni, WNode n, WDoc wd, string varName, string wType, bool compositeLabel, string id, string typeAttr, bool insideTemplate,
         AotClassMeta cls, string htmlPath, string rawHtml, int tagLine, int tagCol,
-        List<string> fieldDecls, List<AotBindSpec> binds, GuiAotDiagBag diags, StringBuilder sb, StringBuilder inlineCssSb
+        List<string> fieldDecls, List<AotBindSpec> binds, GuiAotDiagBag diags, StringBuilder sb, StringBuilder baseCssSb, StringBuilder inlineCssSb
     ) {
         string tag = n.tag != null ? n.tag : "div";
         string qType = GuiAotGen.QualifyWidgetType(wType);
-        sb.Append("        " + qType + " " + varName + " = new " + qType + "();\n");
+        if (wType == "RadioButton") {
+            sb.Append("        " + qType + " " + varName + " = Zan.Gui.Widget.Radio.ButtonForm();\n");
+        } else {
+            sb.Append("        " + qType + " " + varName + " = new " + qType + "();\n");
+        }
         if (wType == "Element") {
             sb.Append("        " + varName + ".InitElement(" + GuiAotGen.Quote(tag) + ", " + GuiAotGen.Quote(id) + ");\n");
             if (n.text != null && n.text != "" && (n.items == null || n.items.Count == 0)) {
                 sb.Append("        " + varName + ".AddText(" + GuiAotGen.Quote(n.text) + ");\n");
+            }
+            if (compositeLabel) {
+                string baseLblCls = "aot-lbl-" + Convert.ToString(ni);
+                sb.Append("        " + varName + ".AddClass(" + GuiAotGen.Quote(baseLblCls) + ");\n");
+                sb.Append("        " + varName + ".baseClass = " + varName + ".Class;\n");
+                baseCssSb.Append("." + baseLblCls + " { display: flex; flex-direction: row; align-items: center; gap: 6px; }\n");
             }
         } else {
             if (wType == "Label") {
@@ -1165,6 +1296,8 @@ public class GuiAotGen {
             sb.Append("        " + varName + ".handlerArg = " + GuiAotGen.Quote(darg) + ";\n");
         }
         string inlineCls = HtmlText.NodeAttr(n.attrs, "style").Trim() != "" ? ("aot-in-" + Convert.ToString(ni)) : "";
+        bool hasCheckedAttr = false;
+        bool checkedVal = false;
 
         for (int ai = 0; ai < n.attrs.Count; ai = ai + 1) {
             string k = n.attrs[ai].name;
@@ -1309,11 +1442,24 @@ public class GuiAotGen {
                 inlineCssSb.Append("." + inlineCls + " { " + v + " }\n");
                 continue;
             }
+            string klow = k.ToLower();
+            if (klow == "for" || klow == "htmlfor") {
+                sb.Append("        " + varName + ".SetLabelForId(" + GuiAotGen.Quote(v) + ");\n");
+                if (wType == "Element") {
+                    sb.Append("        " + varName + ".SetAttr(" + GuiAotGen.Quote(k) + ", " + GuiAotGen.Quote(v) + ");\n");
+                }
+                continue;
+            }
             if (wType == "Element") {
                 sb.Append("        " + varName + ".SetAttr(" + GuiAotGen.Quote(k) + ", " + GuiAotGen.Quote(v) + ");\n");
                 continue;
             }
-            string klow = k.ToLower();
+            if (klow == "checked") {
+                string cv = v != null ? v.Trim().ToLower() : "";
+                hasCheckedAttr = true;
+                checkedVal = (cv == "" || cv == "true" || cv == "1" || cv == "checked");
+                continue;
+            }
             if (klow == "disabled" || klow == "readonly") {
                 sb.Append("        " + varName + ".SetProp(" + GuiAotGen.Quote(klow) + ", \"true\");\n");
             } else if (klow == "title") {
@@ -1330,6 +1476,12 @@ public class GuiAotGen {
             } else if (!klow.StartsWith("data-") && klow != "style") {
                 sb.Append("        " + varName + ".SetProp(" + GuiAotGen.Quote(k) + ", " + GuiAotGen.Quote(v) + ");\n");
             }
+        }
+        if (hasCheckedAttr) {
+            sb.Append("        " + varName + ".SetProp(\"checked\", " + (checkedVal ? "\"true\"" : "\"false\"") + ");\n");
+        }
+        if (id != "" && wType != "Element") {
+            sb.Append("        " + varName + ".name = " + GuiAotGen.Quote(id) + ";\n");
         }
     }
 
@@ -1392,7 +1544,10 @@ public class GuiAotGen {
     private static string ResolveTargetProp(string wType, string prop, string valType) {
         string p = prop != null ? prop.ToLower() : "";
         if (p != "") { return prop; }
-        if (wType == "Checkbox" || wType == "Switch" || wType == "Radio") { return "checked"; }
+        if (wType == "Checkbox" || wType == "Switch") { return "checked"; }
+        if (wType == "Radio" || wType == "RadioButton") {
+            return (valType == "bool" || valType == "System.Boolean") ? "checked" : "value";
+        }
         if (wType == "Input" || wType == "TextArea" || wType == "Label") { return "text"; }
         if (wType == "SelectBox") {
             return (valType == "string" || valType == "System.String") ? "selectedValue" : "value";
@@ -1425,16 +1580,19 @@ public class GuiAotGen {
             : "";
         string targetClose = (!b.FieldStatic && cls.IsForm) ? " }" : "";
         string recvPrefix = (!b.FieldStatic && cls.IsForm) ? "_t." : (b.FieldStatic ? (cls.Name + ".") : "this.");
-        string cacheAssign = " " + recvPrefix + "aotVal" + iStr + " = _cur; " + recvPrefix + "aotInit" + iStr + " = true;";
+        string peerSync = ((b.WidgetType == "Radio" || b.WidgetType == "RadioButton") && !b.FieldStatic)
+            ? (" " + (cls.IsForm ? "_t." : "this.") + "SyncAotBindings();")
+            : "";
+        string cacheAssign = " " + recvPrefix + "aotVal" + iStr + " = _cur; " + recvPrefix + "aotInit" + iStr + " = true;" + peerSync;
         if ((b.WidgetType == "Input" || b.WidgetType == "TextArea") &&
             (b.FieldType == "string" || b.FieldType == "System.String")) {
             sb.Append("        ModelRef " + idxVar + " = new ModelRef(" + b.VarName + ");\n");
             sb.Append("        " + b.VarName + ".Change.Add(() => { Control _wc = (Control)" + idxVar + ".Get(); if (_wc == null) { return; } string _cur = _wc.GetProp(\"text\"); " + targetObj + fieldAssignExpr + cacheAssign + targetClose + " });\n");
-        } else if ((b.WidgetType == "Checkbox" || b.WidgetType == "Switch" || b.WidgetType == "Radio") &&
+        } else if ((b.WidgetType == "Checkbox" || b.WidgetType == "Switch" || b.WidgetType == "Radio" || b.WidgetType == "RadioButton") &&
             (b.FieldType == "bool" || b.FieldType == "System.Boolean")) {
             sb.Append("        ModelRef " + idxVar + " = new ModelRef(" + b.VarName + ");\n");
             sb.Append("        " + b.VarName + ".Change.Add(() => { Control _wc = (Control)" + idxVar + ".Get(); if (_wc == null) { return; } bool _cur = _wc.GetProp(\"checked\") == \"true\"; " + targetObj + fieldAssignExpr + cacheAssign + targetClose + " });\n");
-        } else if (b.WidgetType == "SelectBox" || b.WidgetType == "RadioGroup" || b.WidgetType == "Slider" || b.WidgetType == "InputNumber") {
+        } else if (b.WidgetType == "SelectBox" || b.WidgetType == "RadioGroup" || b.WidgetType == "Radio" || b.WidgetType == "RadioButton" || b.WidgetType == "Slider" || b.WidgetType == "InputNumber") {
             if (b.FieldType == "string" || b.FieldType == "System.String") {
                 string gp = GuiAotGen.ResolveTargetProp(b.WidgetType, b.Property, b.FieldType);
                 sb.Append("        ModelRef " + idxVar + " = new ModelRef(" + b.VarName + ");\n");
@@ -1473,10 +1631,14 @@ public class GuiAotGen {
                 string sRecv = (!b.FieldStatic && cls.IsForm) ? ("_t." + b.FieldName) : fExpr;
                 string head = (!b.FieldStatic && cls.IsForm) ? (cls.Name + " _t = _aotSelf != null ? (" + cls.Name + ")_aotSelf.Get() : null; if (_t != null && " + sRecv + " != null && ") : ("if (" + sRecv + " != null && ");
                 sb.Append("            " + b.VarName + ".Change.Add(() => { Control _wc = (Control)" + wRef + ".Get(); if (_wc == null) { return; } string _cur = _wc.GetProp(\"text\"); " + head + sRecv + ".Get() != _cur) { " + sRecv + ".Set(_cur); } });\n");
-            } else if (b.TwoWay && (b.WidgetType == "Checkbox" || b.WidgetType == "Switch" || b.WidgetType == "Radio") && (inner == "bool" || inner == "System.Boolean")) {
+            } else if (b.TwoWay && (b.WidgetType == "Checkbox" || b.WidgetType == "Switch" || b.WidgetType == "Radio" || b.WidgetType == "RadioButton") && (inner == "bool" || inner == "System.Boolean")) {
                 string sRecv = (!b.FieldStatic && cls.IsForm) ? ("_t." + b.FieldName) : fExpr;
                 string head = (!b.FieldStatic && cls.IsForm) ? (cls.Name + " _t = _aotSelf != null ? (" + cls.Name + ")_aotSelf.Get() : null; if (_t != null && " + sRecv + " != null && ") : ("if (" + sRecv + " != null && ");
                 sb.Append("            " + b.VarName + ".Change.Add(() => { Control _wc = (Control)" + wRef + ".Get(); if (_wc == null) { return; } bool _cur = _wc.GetProp(\"checked\") == \"true\"; " + head + sRecv + ".Get() != _cur) { " + sRecv + ".Set(_cur); } });\n");
+            } else if (b.TwoWay && (b.WidgetType == "Radio" || b.WidgetType == "RadioButton" || b.WidgetType == "RadioGroup" || b.WidgetType == "SelectBox" || b.WidgetType == "Slider" || b.WidgetType == "InputNumber") && (inner == "int" || inner == "System.Int32")) {
+                string sRecv = (!b.FieldStatic && cls.IsForm) ? ("_t." + b.FieldName) : fExpr;
+                string head = (!b.FieldStatic && cls.IsForm) ? (cls.Name + " _t = _aotSelf != null ? (" + cls.Name + ")_aotSelf.Get() : null; if (_t != null && " + sRecv + " != null && ") : ("if (" + sRecv + " != null && ");
+                sb.Append("            " + b.VarName + ".Change.Add(() => { Control _wc = (Control)" + wRef + ".Get(); if (_wc == null) { return; } int _cur = 0; if (int.TryParse(_wc.GetProp(\"value\"), out _cur)) { " + head + sRecv + ".Get() != _cur) { " + sRecv + ".Set(_cur); } } });\n");
             }
             sb.Append("        }\n");
         }
@@ -1501,13 +1663,13 @@ public class GuiAotGen {
                 sb.Append("            string _cur" + idx + " = " + b.FieldRef + ".GetProp(\"text\");\n");
                 sb.Append("            if (_cur" + idx + " != this.aotVal" + idx + ") { " + fExpr + " = _cur" + idx + "; this.aotVal" + idx + " = _cur" + idx + "; }\n");
                 sb.Append("        }\n");
-            } else if ((b.WidgetType == "Checkbox" || b.WidgetType == "Switch" || b.WidgetType == "Radio") &&
+            } else if ((b.WidgetType == "Checkbox" || b.WidgetType == "Switch" || b.WidgetType == "Radio" || b.WidgetType == "RadioButton") &&
                 (b.FieldType == "bool" || b.FieldType == "System.Boolean")) {
                 sb.Append("        if (" + b.FieldRef + " != null && this.aotInit" + idx + ") {\n");
                 sb.Append("            bool _cur" + idx + " = " + b.FieldRef + ".GetProp(\"checked\") == \"true\";\n");
                 sb.Append("            if (_cur" + idx + " != this.aotVal" + idx + ") { " + fExpr + " = _cur" + idx + "; this.aotVal" + idx + " = _cur" + idx + "; }\n");
                 sb.Append("        }\n");
-            } else if (b.WidgetType == "SelectBox" || b.WidgetType == "RadioGroup" || b.WidgetType == "Slider" || b.WidgetType == "InputNumber") {
+            } else if (b.WidgetType == "SelectBox" || b.WidgetType == "RadioGroup" || b.WidgetType == "Radio" || b.WidgetType == "RadioButton" || b.WidgetType == "Slider" || b.WidgetType == "InputNumber") {
                 if (b.FieldType == "string" || b.FieldType == "System.String") {
                     string gp = GuiAotGen.ResolveTargetProp(b.WidgetType, b.Property, b.FieldType);
                     sb.Append("        if (" + b.FieldRef + " != null && this.aotInit" + idx + ") {\n");

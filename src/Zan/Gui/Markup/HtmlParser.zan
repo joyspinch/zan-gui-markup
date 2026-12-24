@@ -230,7 +230,19 @@ public class HtmlParser {
         if (st.Count > 0) {
             WFrame top = st[st.Count - 1];
             if (top.mode == 1) {
-                return;  // 捕获帧（button/textarea）内嵌元素：忽略
+                if (top.tag == "label") {
+                    top.mode = 0;
+                    if (top.label != "") {
+                        string lead = HtmlText.CollapseSpace(top.label);
+                        if (lead != "" && !top.prevInline && (lead[0] & 255) == 32) {
+                            lead = HtmlText.TrimLead(lead);
+                        }
+                        top.pending = lead;
+                        top.label = "";
+                    }
+                } else {
+                    return;  // 捕获帧（button/textarea）内嵌元素：忽略
+                }
             }
         }
         if (name == "html") { return; }  // 透明容器

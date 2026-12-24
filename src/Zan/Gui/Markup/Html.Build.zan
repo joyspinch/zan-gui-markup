@@ -100,20 +100,32 @@ public partial class Html {
         SetCloneFallback(ControlFactory.Create);
         return Html.BuildNode(wd, n, doc, handlers, ControlFactory.Create);
     }
+    public static bool HasElementChild(WNode n) {
+        if (n == null || n.items == null) { return false; }
+        for (int i = 0; i < n.items.Count; i = i + 1) {
+            if (n.items[i].kid >= 0) { return true; }
+        }
+        return false;
+    }
     private static Control BuildNode(WDoc wd, WNode n, HtmlDoc doc, HtmlHandlers handlers,
                                      ControlFactoryFn factory) {
         string tag = n.tag;
         string id = HtmlText.NodeAttr(n.attrs, "id");
         string type = HtmlText.NodeAttr(n.attrs, "type").ToLower();
-        string nativeKind = Html.NativeKind(tag, type);
-        string kind = nativeKind != "" ? nativeKind : TagToKind(tag);
-        Control c = factory != null ? factory(kind) : null;
+        bool compositeLabel = tag == "label" && Html.HasElementChild(n);
+        string nativeKind = compositeLabel ? "" : Html.NativeKind(tag, type);
+        string kind = compositeLabel ? "" : (nativeKind != "" ? nativeKind : TagToKind(tag));
+        Control c = (kind != "" && factory != null) ? factory(kind) : null;
         if (c == null) {
             Element el = new Element();
             el.InitElement(tag, id);
             if (n.text != "") { el.AddText(n.text); }
             for (int i = 0; i < n.attrs.Count; i = i + 1) {
                 el.SetAttr(n.attrs[i].name, n.attrs[i].val);
+            }
+            if (compositeLabel) {
+                Html.AddBaseInlineCss(doc, el, "display: flex; flex-direction: row; align-items: center; gap: 6px;");
+                el.baseClass = el.Class;
             }
             c = el;
         } else {
@@ -123,6 +135,8 @@ public partial class Html {
         if (id != "" && !(c is Element)) { c.name = id; }
         string darg = HtmlText.NodeAttr(n.attrs, "data-arg");
         if (darg != "") { c.handlerArg = darg; }
+        bool hasCheckedAttr = false;
+        bool checkedVal = false;
         for (int i = 0; i < n.attrs.Count; i = i + 1) {
             string k = n.attrs[i].name;
             string v = n.attrs[i].val;
@@ -208,6 +222,17 @@ public partial class Html {
             }
             string klow = k.ToLower();
             switch (klow) {
+                case "for":
+                case "htmlfor": {
+                    c.SetLabelForId(v);
+                    continue;
+                }
+                case "checked": {
+                    string cv = v != null ? v.Trim().ToLower() : "";
+                    hasCheckedAttr = true;
+                    checkedVal = (cv == "" || cv == "true" || cv == "1" || cv == "checked");
+                    continue;
+                }
                 case "icon": {
                     c.SetProp("icon", v);
                     continue;
@@ -290,6 +315,9 @@ public partial class Html {
                     break;
                 }
             }
+        }
+        if (hasCheckedAttr) {
+            c.SetProp("checked", checkedVal ? "true" : "false");
         }
         if (id != "" && !(c is Element)) { c.name = id; }
         if (!(c is Element) && doc != null && doc.sizeClass != "" && !Html.HasSizeClass(c.Class)) {

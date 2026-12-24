@@ -1,4 +1,9 @@
 {
+  "conformance_gui_choice_label_click": {
+    "arc": true,
+    "out": "tests/gui/choice_label_click_test.out",
+    "src": "tests/gui/choice_label_click_test.zan"
+  },
   "conformance_gui_cw_docscan": {
     "out": "tests/gui/cwdocscan/cwdocscan.out",
     "src": "tests/gui/cwdocscan/cwdocscan_test.zan",
