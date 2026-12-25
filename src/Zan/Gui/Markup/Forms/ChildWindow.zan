@@ -354,7 +354,7 @@ public partial class ChildWindow : ChildWindowBase {
             try {
                 oldHost.StopLoop();
             } catch (Exception stopError) {
-                Console.WriteLine("[ChildWindow] teardown: " + stopError.Message);
+                Console.ErrorWriteLine("[ChildWindow] teardown: " + stopError.Message);
             }
             oldHost.SetRootControl(null);
         }
