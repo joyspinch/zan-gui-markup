@@ -821,12 +821,30 @@ public class GuiAotGen {
         }
     }
 
-    private static string QualifyWidgetType(string wType, AotClassMeta customComp) {
+    private static string SanitizeTypeArg(string s) {
+        if (s == null) { return ""; }
+        string t = s.Trim();
+        if (t.Length == 0) { return ""; }
+        int c0 = t[0] & 255;
+        bool ok0 = (c0 >= 65 && c0 <= 90) || (c0 >= 97 && c0 <= 122) || c0 == 95;
+        if (!ok0) { return ""; }
+        for (int i = 1; i < t.Length; i = i + 1) {
+            int c = t[i] & 255;
+            bool ok = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95 || c == 46;
+            if (!ok) { return ""; }
+        }
+        return t;
+    }
+
+    private static string QualifyWidgetType(string wType, AotClassMeta customComp, string ofAttr = "") {
         if (customComp != null) { return customComp.QualifiedName(); }
         if (wType == "Element") { return "Zan.Gui.Element"; }
         if (wType == "RadioButton") { return "Zan.Gui.Widget.Radio"; }
         if (wType == "ChartHost") { return "Zan.Gui.Charts.ChartHost"; }
-        if (wType == "DataGrid") { return "Zan.Gui.DataTable.DataGrid<object>"; }
+        if (wType == "DataGrid") {
+            string tArg = GuiAotGen.SanitizeTypeArg(ofAttr);
+            return "Zan.Gui.DataTable.DataGrid<" + (tArg != "" ? tArg : "object") + ">";
+        }
         if (wType == "WebViewBox") { return "Zan.Gui.WebView.WebViewBox"; }
         if (wType == "QrCode") { return "Zan.Gui.Barcode.QrCode"; }
         if (wType == "AlarmBanner" || wType == "AlarmList" || wType == "Bargraph" ||
@@ -1213,7 +1231,8 @@ public class GuiAotGen {
                     diags.Error("G1004", htmlPath, il, ic, id.Length + 5,
                         "duplicate element id '" + id + "'", "each id attribute in an HtmlView must be unique");
                 } else if (GuiAotGen.CanEmitIdField(cls, id)) {
-                    idFieldDecls.Add("    public " + GuiAotGen.QualifyWidgetType(wType, cComp) + " " + id + ";\n");
+                    string ofAttr = wType == "DataGrid" ? HtmlText.NodeAttr(n.attrs, "of") : "";
+                    idFieldDecls.Add("    public " + GuiAotGen.QualifyWidgetType(wType, cComp, ofAttr) + " " + id + ";\n");
                 }
             }
 
@@ -1931,7 +1950,8 @@ public class GuiAotGen {
         List<string> fieldDecls, List<AotBindSpec> binds, GuiAotDiagBag diags, StringBuilder sb, StringBuilder baseCssSb, StringBuilder inlineCssSb
     ) {
         string tag = n.tag != null ? n.tag : "div";
-        string qType = GuiAotGen.QualifyWidgetType(wType, customComp);
+        string ofAttr = wType == "DataGrid" ? HtmlText.NodeAttr(n.attrs, "of") : "";
+        string qType = GuiAotGen.QualifyWidgetType(wType, customComp, ofAttr);
         if (wType == "RadioButton" && customComp == null) {
             sb.Append("        " + qType + " " + varName + " = Zan.Gui.Widget.Radio.ButtonForm();\n");
         } else {

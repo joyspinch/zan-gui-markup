@@ -38,6 +38,8 @@ class FormGridTest {
 
     static void Main() {
         fails = 0;
+        GridReflect.Enable();
+        GridJsonColumns.Enable();
         ControlFactory.RegisterDefault("DataGrid", (string k) => new DataGrid<object>());
         string html = File.ReadAllText("tests/gui/form_grid.html");
         HtmlDoc doc = Html.Parse(html, "", null);

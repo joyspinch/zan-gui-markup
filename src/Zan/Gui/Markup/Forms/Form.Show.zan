@@ -10,6 +10,13 @@ namespace Zan.Gui.Markup.Forms;
 // 方法即事件（@click 按名接线到本实例）。Show() 按"类名 ↔ 同目录同名 .html"约定装载界面并进消息循环；
 // 显式发布模式可使用 ShowWith / ShowStaticWith（不拉入 ControlFactory 全量目录）。
 public partial class Form {
+    // 默认主题设置抽屉装配槽（Layer 0 Core 解耦点）：
+    // 不在 ApplyWindowStyleProps 中硬引用 ThemeSettings.Enable，避免未用主题抽屉的窗口
+    // 在 --publish 闭世界编译时被强制拉入 ThemeDrawer / Drawer / Slider。
+    // 需要自动挂载默认主题设置抽屉的应用可调用 Form.InstallDefaultThemeSettings() 或 ThemeSettings.Enable(app)。
+    public static Action<App> sDefaultThemeSettings;
+    public static void InstallDefaultThemeSettings() { Form.sDefaultThemeSettings = ThemeSettings.Enable; }
+
     private AppModelHost docBinder;
     public Control docRoot;
 
@@ -245,14 +252,14 @@ public partial class Form {
         if (clickThrough == "true" || clickThrough == "1") { app.SetClickThrough(true); }
         string themeAttr = Form.WinKey(tree, "data-win-theme");
         bool wantTheme = themeAttr != "false" && themeAttr != "0";
-        if (wantTheme && app.ChromeVisible() && !app.HasThemeSettings()) {
-            ThemeSettings.Enable(app);
+        if (wantTheme && app.ChromeVisible() && !app.HasThemeSettings() && Form.sDefaultThemeSettings != null) {
+            Form.sDefaultThemeSettings(app);
         }
         string langAttr = Form.WinKey(tree, "data-win-lang");
         if (langAttr == "false" || langAttr == "0") {
-            app.SetShowLanguageButton(false);
+            app.SetLanguageButtonExplicit(false);
         } else if (langAttr == "true" || langAttr == "1") {
-            app.SetShowLanguageButton(true);
+            app.SetLanguageButtonExplicit(true);
         }
     }
 
