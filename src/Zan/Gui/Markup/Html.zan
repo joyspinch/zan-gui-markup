@@ -61,7 +61,7 @@ public partial class Html {
     private static string ExpandIncludes(string html, int depth, Func<string, string> readInclude) {
         if (html == null) { return ""; }
         if (depth > 8 || readInclude == null) { return html; }
-        string outp = "";
+        StringBuilder outp = new StringBuilder();
         int i = 0;
         int len = html.Length;
         while (i < len) {
@@ -108,22 +108,22 @@ public partial class Html {
                 scan = scan + 1;
             }
             if (kind == 0 || nxt < i || (kind != 1 && nxt == i)) {
-                outp = outp + html.Substring(i);
+                outp.Append(html.Substring(i));
                 break;
             }
             if (kind != 1) {
-                outp = outp + html.Substring(i, nxt - i);
+                outp.Append(html.Substring(i, nxt - i));
                 i = nxt;
                 continue;
             }
             int lt = nxt;
             int gt = html.IndexOf(">", lt);
             if (gt < 0) {
-                outp = outp + html.Substring(i);
+                outp.Append(html.Substring(i));
                 break;
             }
             string srcVal = Html.IncludeSrc(html.Substring(lt, gt - lt + 1));
-            outp = outp + html.Substring(i, lt - i);
+            outp.Append(html.Substring(i, lt - i));
             if (srcVal == "") {
                 Console.WriteLine("HTML include without src");
             } else {
@@ -131,12 +131,12 @@ public partial class Html {
                 if (frag == null) {
                     Console.WriteLine("HTML include not found: " + srcVal);
                 } else {
-                    outp = outp + Html.ExpandIncludes(Html.BodyInner(frag), depth + 1, readInclude);
+                    outp.Append(Html.ExpandIncludes(Html.BodyInner(frag), depth + 1, readInclude));
                 }
             }
             i = gt + 1;
         }
-        return outp;
+        return outp.ToString();
     }
     public static string IncludeSrc(string tag) {
         if (tag == null) { return ""; }

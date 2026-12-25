@@ -115,18 +115,18 @@ public class HtmlScope {
             i = i + 1;
         }
         parts.Add(sel.Substring(start));
-        string outp = "";
+        StringBuilder outp = new StringBuilder();
         for (int p = 0; p < parts.Count; p = p + 1) {
-            if (p > 0) { outp = outp + ","; }
-            outp = outp + ScopeOne(parts[p].Trim(), zs);
+            if (p > 0) { outp.Append(","); }
+            outp.Append(ScopeOne(parts[p].Trim(), zs));
         }
-        return outp;
+        return outp.ToString();
     }
     public static string ScopeOne(string piece, string zs) {
         if (piece == null) { return ""; }
         if (zs == null || zs == "") { return piece; }
         List<string> outp = new List<string>();
-        string cur = "";
+        StringBuilder cur = new StringBuilder();
         string pend = "";
         int n = piece.Length;
         int i = 0;
@@ -135,7 +135,7 @@ public class HtmlScope {
             if (j > i) { i = j; continue; }
             int c = piece[i] & 255;
             if (c == 32 || c == 9 || c == 13 || c == 10) {
-                if (cur != "" && pend == "") { pend = " "; }
+                if (cur.Length > 0 && pend == "") { pend = " "; }
                 i = i + 1;
                 continue;
             }
@@ -157,16 +157,16 @@ public class HtmlScope {
             if (c == 123 || c == 125 || c == 59) {
                 break;  // 防御：块边界终止 piece（正常到不了这里）
             }
-            if (cur != "" && pend != "") {
-                outp.Add(ScopeCompound(cur, zs));
+            if (cur.Length > 0 && pend != "") {
+                outp.Add(ScopeCompound(cur.ToString(), zs));
                 outp.Add(pend);
-                cur = "";
+                cur = new StringBuilder();
                 pend = "";
             }
             if (c == 40 || c == 91 || c == 34 || c == 39) {
                 int close = MatchChunk(piece, i);
                 int stop = close < 0 ? n : close + 1;
-                cur = cur + piece.Substring(i, stop - i);
+                cur.Append(piece.Substring(i, stop - i));
                 i = stop;
                 continue;
             }
@@ -183,12 +183,12 @@ public class HtmlScope {
                 }
                 i = i + 1;
             }
-            cur = cur + piece.Substring(seg, i - seg);
+            cur.Append(piece.Substring(seg, i - seg));
         }
-        if (cur != "" || outp.Count == 0) { outp.Add(ScopeCompound(cur, zs)); }
-        string s = "";
-        for (int k = 0; k < outp.Count; k = k + 1) { s = s + outp[k]; }
-        return s;
+        if (cur.Length > 0 || outp.Count == 0) { outp.Add(ScopeCompound(cur.ToString(), zs)); }
+        StringBuilder sb = new StringBuilder();
+        for (int k = 0; k < outp.Count; k = k + 1) { sb.Append(outp[k]); }
+        return sb.ToString();
     }
     public static string ScopeCompound(string chunk, string zs) {
         if (chunk == null || chunk == "") { return ""; }
