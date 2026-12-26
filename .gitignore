@@ -10,4 +10,4 @@ __pycache__/
 *.pdb
 .env
 *.DS_Store
-tests/.zan-cache/
+.zan-cache/
