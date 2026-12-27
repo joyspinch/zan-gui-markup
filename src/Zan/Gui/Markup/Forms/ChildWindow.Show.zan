@@ -12,9 +12,10 @@ public partial class ChildWindow {
     protected virtual bool AotHasTemplates() { return false; }
 
     private void MountAotChildTree() {
-        if (this.host == null) { return; }
+        App? curHost = this.host;
+        if (curHost == null) { return; }
         if (this.root == null) {
-            Control tree = this.BuildAotTree(this.host);
+            Control tree = this.BuildAotTree(curHost);
             if (tree is Element) { ((Element)tree).Grow(); }
             this.SetRootView(tree);
         }
@@ -26,7 +27,7 @@ public partial class ChildWindow {
             ModelBinder b = this.Binder();
             b.SetRoot(this.root, vm != null ? vm : (object)this);
             this.RegisterHandlers(b);
-            this.host.RegisterModelHost(b);
+            curHost.RegisterModelHost(b);
             b.Wire();
         }
         this.RunAotOnLoad();

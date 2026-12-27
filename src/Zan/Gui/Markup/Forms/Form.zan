@@ -189,7 +189,7 @@ public partial class Form : WindowRoot {
     }
     Control Ctl(string name) { return this.Find(name); }
     T Get<T>(string name) {
-        Control c = this.Find(name);
+        Control? c = this.Find(name);
         if (c == null) { return null; }
         if (c is T) { return (T)c; }
         return null;
@@ -274,7 +274,7 @@ public partial class Form : WindowRoot {
     private bool hostLayoutProofBusy;
     private bool HostLayoutCurrent(App a, AppLoopRegistration ticket, AppPreparationProof proof,
             int revision, int phase, long sequence, bool forInput) {
-        Control root = a.rootControl;
+        Control? root = a.rootControl;
         bool member = !forInput || (root != null
             && (root.ContainsInputControl(this) || this.ContainsHostedControl(root)));
         return member && app == a && hostLayoutRegistration == ticket
@@ -339,10 +339,10 @@ public partial class Form : WindowRoot {
         if (!ContinueFormFrame(a, ticket, "form-after-writeback")) { return; }
     }
     protected void RunScoped(Action loop) {
-        App prior = App.FrameApp();
-        Control priorInputRoot = app.rootControl;
-        FrameBody priorBody = app.frameBody;
-        Action priorUpdate = app.frameUpdate;
+        App? prior = App.FrameApp();
+        Control? priorInputRoot = app.rootControl;
+        FrameBody? priorBody = app.frameBody;
+        Action? priorUpdate = app.frameUpdate;
         AppLoopRegistration priorLayout = hostLayoutRegistration;
         AppLoopRegistration scopeLayout = app.RegisterLoopParticipant(this, new FormHostLayout(this));
         hostLayoutRegistration = scopeLayout;
@@ -461,7 +461,7 @@ public partial class Form : WindowRoot {
         App a = this.app;
         if (a == null || !a.isRunning || a.window.GetHandle() != 0) { return; }
         AppLoopRegistration priorLayout = hostLayoutRegistration;
-        Control priorRoot = a.rootControl;
+        Control? priorRoot = a.rootControl;
         if (priorLayout != null && a.LiveLoopRegistration(priorLayout) && priorLayout.host == a
                 && priorLayout.owner == this && a.CurrentHostLayout() == priorLayout
                 && priorRoot != null) {
@@ -490,7 +490,7 @@ public partial class Form : WindowRoot {
                 rootGeneration = rootGeneration + 1;
                 a.SetRootControl(this);
             }
-            Control scopeRoot = changedRoot ? this : priorRoot;
+            Control? scopeRoot = changedRoot ? (Control)this : priorRoot;
             if (app == a && a.isRunning && hostLayoutRegistration == ticket
                     && ticket.active && ticket.generation == generation
                     && a.rootControl == scopeRoot && a.inputRootGeneration == rootGeneration) {
@@ -522,7 +522,7 @@ public partial class Form : WindowRoot {
             int key, int mods, int flag) {
         App a = this.app;
         if (a == null || !a.isRunning || a.window.GetHandle() != 0) { return; }
-        Control root = a.rootControl;
+        Control? root = a.rootControl;
         if (root == null) {
             if (offscreenInputHost == null) { offscreenInputHost = new ControlInputHost(this); }
             offscreenInputHost.Bind(a);

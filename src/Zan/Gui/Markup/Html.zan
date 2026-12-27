@@ -590,7 +590,7 @@ public partial class Html {
     }
     public static void PaintTip(Control c, string tip) {
         if (c == null) { return; }
-        App app = c.FindApp();
+        App? app = c.FindApp();
         if (app == null) { app = App.FrameApp(); }
         if (app == null) { return; }
         if (!c.IsHovered(app)) { return; }
@@ -634,14 +634,14 @@ public partial class Html {
         }
         Control host = parent;
         if (c.slotName != "") {
-            Control slot = parent.NamedSlotHost(c.slotName);
+            Control? slot = parent.NamedSlotHost(c.slotName);
             if (slot == null) {
                 Html.AddChild(parent, c);
                 return null;
             }
             host = slot;
         } else {
-            Control slot = parent.NamedSlotHost("default");
+            Control? slot = parent.NamedSlotHost("default");
             if (slot != null) { host = slot; }
         }
         int span = 0;
@@ -729,7 +729,7 @@ public partial class Html {
             }
             return el;
         }
-        ControlFactoryFn factory = c.DocumentFactory();
+        ControlFactoryFn? factory = c.DocumentFactory();
         string kind = factory != null ? c.DocumentFactoryKind() : c.Kind();
         Control n = factory != null ? factory(kind) : c.CreateCloneShell();
         if (n == null && factory == null && cloneFallback != null) {
@@ -766,7 +766,7 @@ public partial class Html {
         bool hasStop = mod.IndexOf("stop") >= 0;
         bool hasEnter = mod.IndexOf("enter") >= 0;
         return (Control sender) => {
-            App app = sender != null ? sender.FindApp() : App.FrameApp();
+            App? app = sender != null ? sender.FindApp() : App.FrameApp();
             if (hasEnter && app != null && app.window != null) {
                 if (app.window.EventKeyCode() != 13) { return; }
             }
@@ -779,7 +779,7 @@ public partial class Html {
         bool hasEnter = mod.IndexOf("enter") >= 0;
         string captured = arg;
         return (Control sender) => {
-            App app = sender != null ? sender.FindApp() : App.FrameApp();
+            App? app = sender != null ? sender.FindApp() : App.FrameApp();
             if (hasEnter && app != null && app.window != null) {
                 if (app.window.EventKeyCode() != 13) { return; }
             }
@@ -832,7 +832,7 @@ public partial class Html {
         if (c.Click.Count() > 0) { return; }
         bool blank = c.CssAttr("target") == "_blank";
         c.BindEvent("Click", (Control sender) => {
-            App target = sender != null ? sender.FindApp() : App.FrameApp();
+            App? target = sender != null ? sender.FindApp() : App.FrameApp();
             Html.OpenLink(target, href, blank);
         });
     }

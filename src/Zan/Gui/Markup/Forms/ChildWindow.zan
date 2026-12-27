@@ -132,10 +132,12 @@ public partial class ChildWindow : ChildWindowBase {
         return true;
     }
     private void FinishHostWindow(App parent) {
-        if (root != null) { root.InheritApp(host); }
+        App? h = host;
+        if (h == null) { return; }
+        if (root != null) { root.InheritApp(h); }
         this.EnsureHostLayoutRegistration();
-        host.Show();
-        host.RequestRedraw();
+        h.Show();
+        h.RequestRedraw();
         ChildWindows.Register(this);
         if (parent != null) {
             parent.RequestRedraw();
@@ -213,7 +215,8 @@ public partial class ChildWindow : ChildWindowBase {
     }
     private bool ChildLayoutCurrent(App app, Control tree, AppLoopRegistration ticket,
             AppPreparationProof proof, int revision, int phase, long sequence, bool forInput) {
-        bool member = !forInput || tree == null || (app.rootControl != null && app.rootControl.ContainsInputControl(tree));
+        Control? rc = app.rootControl;
+        bool member = !forInput || tree == null || (rc != null && rc.ContainsInputControl(tree));
         return member && open && !destroyed && host == app && root == tree && renderCb == null
             && hostLayoutRegistration == ticket && app.PreparationInputCurrent(phase, sequence)
             && app.HostPhaseCurrent(ticket, proof, revision);
@@ -250,7 +253,7 @@ public partial class ChildWindow : ChildWindowBase {
         return false;
     }
     void RenderContent() {
-        App frameHost = host;
+        App? frameHost = host;
         if (renderCb != null) {
             try { renderCb(); }
             catch (Exception error) {
@@ -323,7 +326,7 @@ public partial class ChildWindow : ChildWindowBase {
     void Close() {
         if (!open) { return; }
         open = false;
-        App parent = this.parentApp;
+        App? parent = this.parentApp;
         this.OnCloseRequested();
         if (host != null && host.window != null) { host.window.Close(); }
         this.Teardown();
@@ -343,7 +346,7 @@ public partial class ChildWindow : ChildWindowBase {
         AppModelHost oldBinder = binder;
         binder = null;
         if (oldBinder != null) { oldBinder.Detach(); }
-        App oldHost = host;
+        App? oldHost = host;
         host = null;
         this.parentApp = null;
         if (oldHost != null) {
@@ -373,7 +376,7 @@ public partial class ChildWindow : ChildWindowBase {
     override void RequestRedraw() {
         if (open && host != null) {
             host.RequestRedraw();
-            App parent = this.parentApp;
+            App? parent = this.parentApp;
             if (parent != null) {
                 parent.Wake();
             }

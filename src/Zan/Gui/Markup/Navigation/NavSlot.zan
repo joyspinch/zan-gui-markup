@@ -136,7 +136,7 @@ public class NavSlot : Panel {
 
         // 5. 触发并行路由 Loader（有 App 时走后台线程 + UI 安全回填，无 App 时直调便于无头单测）
         if (target.loader != null) {
-            App hostApp = this.FindApp();
+            App? hostApp = this.FindApp();
             NavLoaderFn loader = target.loader;
             Action<Control, JsonValue> onData = target.onData;
             if (hostApp != null) {
