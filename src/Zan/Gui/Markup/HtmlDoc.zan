@@ -2,12 +2,13 @@ using System;
 using Zan.Gui;
 namespace Zan.Gui.Markup;
 public class HtmlDoc {
-    Control root;
-    string css;
+    Control? root;
+    string css = "";
     int gen;  // style 属性合成类的计数器（zgen-N）
-    string sizeClass;
-    Control Get(string id) {
-        if (root == null || id == null || id == "") { return null; }
-        return root.Find(id);
+    string sizeClass = "";
+    Control? Get(string id) {
+        Control? r = root;
+        if (r == null || id == null || id == "") { return null; }
+        return r.Find(id);
     }
 }

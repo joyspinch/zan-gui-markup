@@ -8,8 +8,8 @@ namespace Zan.Gui.Markup;
 
 public partial class Html {
     private static bool loaderInstalled;
-    private static ControlFactoryFn cloneFallback;
-    internal static void SetCloneFallback(ControlFactoryFn fn) {
+    private static ControlFactoryFn? cloneFallback;
+    internal static void SetCloneFallback(ControlFactoryFn? fn) {
         if (fn != null) { cloneFallback = fn; }
     }
     public static void Install() {
@@ -24,23 +24,25 @@ public partial class Html {
         App.SetCloneTree(Html.Clone);
         App.SetCssScoper(HtmlScope.Styles);
     }
-    public static Control Load(App app, string html) { return Html.Load(app, html, null, ""); }
-    public static Control Load(App app, string html, HtmlHandlers handlers,
+    public static Control Load(App? app, string html) { return Html.Load(app, html, null, ""); }
+    public static Control Load(App? app, string html, HtmlHandlers? handlers,
                               string baseDir) {
         return Html.ApplyDocument(app, Html.Parse(html, baseDir, handlers));
     }
-    public static Control LoadWith(App app, string html, HtmlHandlers handlers,
+    public static Control LoadWith(App? app, string html, HtmlHandlers? handlers,
                                    string baseDir, ControlFactoryFn factory) {
         return Html.ApplyDocument(app, Html.ParseWith(html, baseDir, handlers, factory));
     }
-    private static Control ApplyDocument(App app, HtmlDoc doc) {
+    private static Control ApplyDocument(App? app, HtmlDoc? doc) {
         if (doc == null) { return new Panel(); }
-        if (app == null) { return doc.root; }
+        Control? root = doc.root;
+        if (root == null) { return new Panel(); }
+        if (app == null) { return root; }
         string zs = app.NextLoadScope();
         string scoped = doc.css == "" ? "" : HtmlScope.Styles(doc.css, zs);
-        app.ApplyScopedTree(doc.root, scoped, zs);
-        Html.AutoLinkTree(doc.root, app);
-        return doc.root;
+        app.ApplyScopedTree(root, scoped, zs);
+        Html.AutoLinkTree(root, app);
+        return root;
     }
 
     // ---- <include> 组合（B-ID149②）：把一个窗口拆成多份 html 复用 ----
@@ -58,7 +60,7 @@ public partial class Html {
     private static bool IsTagBoundaryByte(int b) {
         return b == 32 || b == 9 || b == 10 || b == 13 || b == 47 || b == 62;
     }
-    private static string ExpandIncludes(string html, int depth, Func<string, string> readInclude) {
+    private static string ExpandIncludes(string html, int depth, Func<string, string?>? readInclude) {
         if (html == null) { return ""; }
         if (depth > 8 || readInclude == null) { return html; }
         StringBuilder outp = new StringBuilder();
@@ -127,7 +129,7 @@ public partial class Html {
             if (srcVal == "") {
                 Console.WriteLine("HTML include without src");
             } else {
-                string frag = readInclude(srcVal);
+                string? frag = readInclude(srcVal);
                 if (frag == null) {
                     Console.WriteLine("HTML include not found: " + srcVal);
                 } else {
@@ -169,12 +171,12 @@ public partial class Html {
         return html.Substring(contentStart + 1, be - contentStart - 1);
     }
     internal static HtmlDoc ParseComponent(string html) { return Html.Parse(html, "", null); }
-    public static HtmlDoc Parse(string html, string baseDir, HtmlHandlers handlers) {
+    public static HtmlDoc Parse(string html, string baseDir, HtmlHandlers? handlers) {
         Html.Install();
         Html.SetCloneFallback(ControlFactory.Create);
         return Html.ParseDocument(html, baseDir, handlers, ControlFactory.Create, HtmlDocs.Read);
     }
-    public static HtmlDoc ParseWith(string html, string baseDir, HtmlHandlers handlers,
+    public static HtmlDoc ParseWith(string html, string baseDir, HtmlHandlers? handlers,
                                     ControlFactoryFn factory) {
         if (factory == null) { throw new ArgumentNullException("factory"); }
         return Html.ParseDocument(html, baseDir, handlers, factory, HtmlDocs.Read);
@@ -182,7 +184,7 @@ public partial class Html {
     internal static HtmlDoc ParseEmbedded(string document, ControlFactoryFn factory) {
         if (factory == null) { throw new ArgumentNullException("factory"); }
         return Html.ParseDocument(Html.ReadEmbeddedDoc(document), "", null, factory,
-                                  Html.ReadEmbeddedDoc);
+                                  Html.ReadEmbeddedDocNullable);
     }
     private static string ReadEmbeddedDoc(string path) {
         if (!File.EmbedExists(path)) {
@@ -190,9 +192,12 @@ public partial class Html {
         }
         return File.ReadAllText(path);
     }
-    private static HtmlDoc ParseDocument(string html, string baseDir, HtmlHandlers handlers,
+    private static string? ReadEmbeddedDocNullable(string path) {
+        return Html.ReadEmbeddedDoc(path);
+    }
+    private static HtmlDoc ParseDocument(string html, string baseDir, HtmlHandlers? handlers,
                                           ControlFactoryFn factory,
-                                          Func<string, string> readInclude) {
+                                          Func<string, string?> readInclude) {
         Html.InstallDocument();
         html = Html.ExpandIncludes(html, 0, readInclude);
         WDoc wd = HtmlParser.Parse(html, baseDir);
@@ -222,7 +227,7 @@ public partial class Html {
             if (consumed[i]) { continue; }
             WNode n = wd.nodes[i];
             Control c = built[i];
-            FbFlow fieldFlow = null;
+            FbFlow? fieldFlow = null;
             for (int k = 0; k < n.items.Count; k = k + 1) {
                 WItem it = n.items[k];
                 if (it.kid < 0) {
@@ -241,9 +246,10 @@ public partial class Html {
                 }
             }
         }
-        doc.root = built.Count > 0 ? built[0] : null;
+        Control? rootNode = built.Count > 0 ? built[0] : null;
+        doc.root = rootNode;
         Html.GroupUnboundRadios(wd, built);
-        if (doc.root != null) { Html.LinkChoiceLabels(doc.root); }
+        if (rootNode != null) { Html.LinkChoiceLabels(rootNode); }
         return doc;
     }
     private static int RadioScopeNode(WDoc wd, int idx) {
@@ -257,19 +263,19 @@ public partial class Html {
     }
     private static void GroupUnboundRadios(WDoc wd, List<Control> built) {
         if (wd == null || built == null || wd.nodes.Count != built.Count) { return; }
-        Dict<string, List<Control>> groups = null;
-        List<string> keys = null;
+        Dict<string, List<Control>>? groups = null;
+        List<string>? keys = null;
         for (int i = 0; i < wd.nodes.Count; i = i + 1) {
             Control c = built[i];
             if (c == null || (c.Kind() != "Radio" && c.Kind() != "RadioButton") || c.BindingCount > 0) { continue; }
             string grp = HtmlText.NodeAttr(wd.nodes[i].attrs, "name");
             if (grp == "") { continue; }
             string skey = Convert.ToString(Html.RadioScopeNode(wd, i)) + ":" + grp;
-            if (groups == null) {
+            if (groups == null || keys == null) {
                 groups = new Dict<string, List<Control>>();
                 keys = new List<string>();
             }
-            List<Control> list = null;
+            List<Control> list;
             if (!groups.TryGetValue(skey, out list) || list == null) {
                 list = new List<Control>();
                 groups[skey] = list;
@@ -277,7 +283,7 @@ public partial class Html {
             }
             list.Add(c);
         }
-        if (keys == null) { return; }
+        if (groups == null || keys == null) { return; }
         for (int ki = 0; ki < keys.Count; ki = ki + 1) {
             List<Control> members = groups[keys[ki]];
             Html.ShareRadioMembers(members);
@@ -300,10 +306,10 @@ public partial class Html {
             if (members[i] != leader) { members[i].ShareChoiceGroupSlot(leader); }
         }
     }
-    private static void CollectCloneRadios(Control node, Dict<string, List<Control>> groups, List<string> keys) {
+    private static void CollectCloneRadios(Control? node, Dict<string, List<Control>> groups, List<string> keys) {
         if (node == null || node.Kind() == "template") { return; }
         if ((node.Kind() == "Radio" || node.Kind() == "RadioButton") && node.BindingCount == 0 && node.name != "") {
-            List<Control> list = null;
+            List<Control> list;
             if (!groups.TryGetValue(node.name, out list) || list == null) {
                 list = new List<Control>();
                 groups[node.name] = list;
@@ -327,25 +333,25 @@ public partial class Html {
     private static bool IsChoiceKind(string kind) {
         return kind == "Checkbox" || kind == "Radio" || kind == "RadioButton";
     }
-    private static bool IsLabelableTarget(Control c) {
+    private static bool IsLabelableTarget(Control? c) {
         if (c == null) { return false; }
         string k = c.Kind();
         if (Html.IsChoiceKind(k) || k == "Switch") { return true; }
         return k != "Button" && (c.InputFocusCapabilities() & 1) != 0;
     }
-    private static bool IsUnlabeledChoice(Control c) {
+    private static bool IsUnlabeledChoice(Control? c) {
         if (c == null || !Html.IsChoiceKind(c.Kind())) { return false; }
         if (c.GetProp("label") != "") { return false; }
         int indicatorCount = c.Kind() == "RadioButton" ? 0 : 1;
         return c.ChildCount() <= indicatorCount;
     }
-    private static void CollectLabelTargetsById(Control node, Dict<string, Control> byId) {
+    private static void CollectLabelTargetsById(Control? node, Dict<string, Control> byId) {
         if (node == null || node.Kind() == "template") { return; }
         string id = node.name;
         if (id == "" && (node is Element)) { id = node.CssAttr("id"); }
         if (id != "") {
             if (Html.IsLabelableTarget(node)) {
-                Control existing = null;
+                Control existing;
                 if (!byId.TryGetValue(id, out existing) || !Html.IsLabelableTarget(existing)) {
                     byId[id] = node;
                 }
@@ -357,12 +363,12 @@ public partial class Html {
             Html.CollectLabelTargetsById(node.ChildAt(i), byId);
         }
     }
-    private static void LinkExplicitForLabels(Control node, Dict<string, Control> byId, Dict<Control, bool> explicitTargets) {
+    private static void LinkExplicitForLabels(Control? node, Dict<string, Control> byId, Dict<Control, bool> explicitTargets) {
         if (node == null || node.Kind() == "template") { return; }
         string forId = node.LabelForId();
         if (forId == "" && (node is Element)) { forId = node.CssAttr("for"); }
         if (forId != "") {
-            Control target = null;
+            Control target;
             if (byId.TryGetValue(forId, out target) && target != null && target != node) {
                 node.SetLabelTarget(target);
                 explicitTargets[target] = true;
@@ -372,30 +378,30 @@ public partial class Html {
             Html.LinkExplicitForLabels(node.ChildAt(i), byId, explicitTargets);
         }
     }
-    private static Control FindFirstChoiceDescendant(Control root) {
+    private static Control? FindFirstChoiceDescendant(Control root) {
         for (int i = 0; i < root.ChildCount(); i = i + 1) {
-            Control c = root.ChildAt(i);
+            Control? c = root.ChildAt(i);
             if (c == null || c.Kind() == "template") { continue; }
             if (Html.IsChoiceKind(c.Kind()) || c.Kind() == "Switch") { return c; }
-            Control sub = Html.FindFirstChoiceDescendant(c);
+            Control? sub = Html.FindFirstChoiceDescendant(c);
             if (sub != null) { return sub; }
         }
         return null;
     }
-    private static Control FindFirstLabelableDescendant(Control root) {
+    private static Control? FindFirstLabelableDescendant(Control root) {
         for (int i = 0; i < root.ChildCount(); i = i + 1) {
-            Control c = root.ChildAt(i);
+            Control? c = root.ChildAt(i);
             if (c == null || c.Kind() == "template") { continue; }
             if (Html.IsLabelableTarget(c)) { return c; }
-            Control sub = Html.FindFirstLabelableDescendant(c);
+            Control? sub = Html.FindFirstLabelableDescendant(c);
             if (sub != null) { return sub; }
         }
         return null;
     }
-    private static void LinkWrappingLabels(Control node, Dict<Control, bool> explicitTargets) {
+    private static void LinkWrappingLabels(Control? node, Dict<Control, bool> explicitTargets) {
         if (node == null || node.Kind() == "template") { return; }
         if ((node is Element) && node.Kind() == "label" && node.LabelTarget() == null && node.LabelForId() == "") {
-            Control target = Html.FindFirstChoiceDescendant(node);
+            Control? target = Html.FindFirstChoiceDescendant(node);
             if (target == null) { target = Html.FindFirstLabelableDescendant(node); }
             if (target != null && target != node) {
                 node.SetLabelTarget(target);
@@ -406,7 +412,7 @@ public partial class Html {
             Html.LinkWrappingLabels(node.ChildAt(i), explicitTargets);
         }
     }
-    private static bool HasInteractiveDescendantOrSelf(Control c) {
+    private static bool HasInteractiveDescendantOrSelf(Control? c) {
         if (c == null) { return false; }
         if (c.InputFocusCapabilities() != 0 || c.HasInputClick()) { return true; }
         if (c.events != null && c.events.Count > 0) { return true; }
@@ -418,7 +424,7 @@ public partial class Html {
     }
     private static bool ContainsTextBearingChild(Control c) {
         for (int i = 0; i < c.ChildCount(); i = i + 1) {
-            Control kid = c.ChildAt(i);
+            Control? kid = c.ChildAt(i);
             if (kid == null) { continue; }
             if (kid is Label) { return true; }
             if ((kid is Element) && ((Element)kid).FullText().Trim() != "") { return true; }
@@ -438,7 +444,7 @@ public partial class Html {
         }
         return false;
     }
-    private static bool IsPassiveCaptionSibling(Control c) {
+    private static bool IsPassiveCaptionSibling(Control? c) {
         if (c == null || c.LabelTarget() != null || c.LabelForId() != "") { return false; }
         string k = c.Kind();
         if (k == "template" || k == "Spacer" || k == "Divider") { return false; }
@@ -475,7 +481,7 @@ public partial class Html {
         }
         return false;
     }
-    private static void LinkAdjacentSiblingChoiceLabels(Control parent, Dict<Control, bool> explicitTargets) {
+    private static void LinkAdjacentSiblingChoiceLabels(Control? parent, Dict<Control, bool> explicitTargets) {
         if (parent == null || parent.Kind() == "template") { return; }
         int n = parent.ChildCount();
         for (int i = 0; i < n; i = i + 1) {
@@ -488,24 +494,24 @@ public partial class Html {
         if (Html.IsVerticalStackContainer(parent)) { return; }
         int choiceCount = 0;
         for (int i = 0; i < n; i = i + 1) {
-            Control kid = parent.ChildAt(i);
+            Control? kid = parent.ChildAt(i);
             if (kid != null && Html.IsChoiceKind(kid.Kind())) { choiceCount = choiceCount + 1; }
         }
         if (choiceCount == 0) { return; }
         for (int i = 0; i < n; i = i + 1) {
-            Control child = parent.ChildAt(i);
-            if (!Html.IsUnlabeledChoice(child) || explicitTargets.ContainsKey(child)) { continue; }
+            Control? child = parent.ChildAt(i);
+            if (child == null || !Html.IsUnlabeledChoice(child) || explicitTargets.ContainsKey(child)) { continue; }
             bool boundAfter = false;
             if (i + 1 < n) {
-                Control next = parent.ChildAt(i + 1);
-                if (Html.IsPassiveCaptionSibling(next)) {
+                Control? next = parent.ChildAt(i + 1);
+                if (next != null && Html.IsPassiveCaptionSibling(next)) {
                     next.SetLabelTarget(child);
                     boundAfter = true;
                 }
             }
             if ((!boundAfter || (i - 1 == 0 && choiceCount == 1)) && i - 1 >= 0) {
-                Control prev = parent.ChildAt(i - 1);
-                if (Html.IsPassiveCaptionSibling(prev)) {
+                Control? prev = parent.ChildAt(i - 1);
+                if (prev != null && Html.IsPassiveCaptionSibling(prev)) {
                     prev.SetLabelTarget(child);
                 }
             }
@@ -601,7 +607,7 @@ public partial class Html {
         Tooltip.RequestBox(app, c.bx, c.by, c.bw, c.bh, tip,
             Tooltip.Bottom(), app.Scale(260));
     }
-    public static void AddBaseInlineCss(HtmlDoc doc, Control c, string decl) {
+    public static void AddBaseInlineCss(HtmlDoc? doc, Control c, string decl) {
         if (c == null || decl == "") { return; }
         if (doc != null) {
             string gen = "zgen-" + Convert.ToString(doc.gen);
@@ -612,7 +618,7 @@ public partial class Html {
             c.inlineStyleCss = decl + "; " + c.inlineStyleCss;
         }
     }
-    public static void AddInlineCss(HtmlDoc doc, Control c, string decl) {
+    public static void AddInlineCss(HtmlDoc? doc, Control c, string decl) {
         if (c == null || decl == "") { return; }
         if (doc != null) {
             string gen = "zgen-" + Convert.ToString(doc.gen);
@@ -623,7 +629,7 @@ public partial class Html {
             c.inlineStyleCss = c.inlineStyleCss + "; " + decl;
         }
     }
-    public static FbFlow AddFieldChild(Control parent, Control c, WNode node, FbFlow flow) {
+    public static FbFlow? AddFieldChild(Control parent, Control c, WNode node, FbFlow? flow) {
         if (parent == null || c == null || node == null) { return null; }
         string spanText = HtmlText.NodeAttr(node.attrs, "data-span");
         string caption = HtmlText.NodeAttr(node.attrs, "data-label");
@@ -650,9 +656,12 @@ public partial class Html {
             Html.AddChild(host, c);
             return null;
         }
+        FbFlow activeFlow;
         if (flow == null || flow.parent != host) {
-            flow = new FbFlow();
-            host.Add(flow);
+            activeFlow = new FbFlow();
+            host.Add(activeFlow);
+        } else {
+            activeFlow = flow;
         }
         if (span < 1) { span = 1; }
         if (span > 24) { span = 24; }
@@ -664,8 +673,8 @@ public partial class Html {
             stack.Add(c);
             cell = stack;
         }
-        flow.AddCell(cell, span);
-        return flow;
+        activeFlow.AddCell(cell, span);
+        return activeFlow;
     }
     public static void AddChild(Control parent, Control c) {
         if (parent == null || c == null) { return; }
@@ -676,16 +685,19 @@ public partial class Html {
         }
         parent.Add(c);
     }
-    public static Control Clone(Control c) {
+    public static Control? Clone(Control c) {
         Html.InstallDocument();
-        Control cloned = Html.CloneSubtree(c);
+        Control? cloned = Html.CloneSubtree(c);
         if (cloned != null) {
             Html.GroupUnboundRadiosInClone(cloned);
             Html.LinkChoiceLabels(cloned);
         }
         return cloned;
     }
-    private static Control CloneSubtree(Control c) {
+    private static Control? CloneSubtreeNode(Control c) {
+        return Html.CloneSubtree(c);
+    }
+    private static Control? CloneSubtree(Control? c) {
         if (c == null) { return null; }
         if (c is Element) {
             Element src = (Element)c;
@@ -714,7 +726,7 @@ public partial class Html {
                 for (int i = 0; i < src.elOrder.Count; i = i + 1) {
                     FlowEntry o = src.elOrder[i];
                     if (o.kid != null) {
-                        Control kid = Html.CloneSubtree(o.kid);
+                        Control? kid = Html.CloneSubtree(o.kid);
                         if (kid != null) { el.AddKid(kid); }
                     } else {
                         el.AddText(o.text);
@@ -723,7 +735,7 @@ public partial class Html {
             } else {
                 List<Control> kids = src.SnapshotChildren();
                 for (int i = 0; i < kids.Count; i = i + 1) {
-                    Control kid = Html.CloneSubtree(kids[i]);
+                    Control? kid = Html.CloneSubtree(kids[i]);
                     if (kid != null) { el.AddKid(kid); }
                 }
             }
@@ -731,12 +743,13 @@ public partial class Html {
         }
         ControlFactoryFn? factory = c.DocumentFactory();
         string kind = factory != null ? c.DocumentFactoryKind() : c.Kind();
-        Control n = factory != null ? factory(kind) : c.CreateCloneShell();
-        if (n == null && factory == null && cloneFallback != null) {
-            n = cloneFallback(kind);
+        Control? n = factory != null ? factory(kind) : c.CreateCloneShell();
+        ControlFactoryFn? fb = cloneFallback;
+        if (n == null && factory == null && fb != null) {
+            n = fb(kind);
         }
         if (n == null) { return null; }
-        n.SetDocumentFactory(factory, kind);
+        if (factory != null) { n.SetDocumentFactory(factory, kind); }
         List<PropSpec> ps = c.Props();
         for (int i = 0; i < ps.Count; i = i + 1) {
             n.SetProp(ps[i].key, c.GetProp(ps[i].key));
@@ -759,7 +772,7 @@ public partial class Html {
         for (int ei = 0; ei < c.events.Count; ei = ei + 1) {
             n.SetHandler(c.events[ei].key, c.events[ei].val);
         }
-        c.CloneContentTo(n, Html.CloneSubtree);
+        c.CloneContentTo(n, Html.CloneSubtreeNode);
         return n;
     }
     static ControlEvent WrapModifier(Action a, string mod) {
@@ -787,16 +800,16 @@ public partial class Html {
             a(captured);
         };
     }
-    public static void Wire(HtmlHandlers handlers, Control c, string evt,
+    public static void Wire(HtmlHandlers? handlers, Control c, string evt,
                      string name) {
         Wire(handlers, c, evt, name, "");
     }
-    public static void Wire(HtmlHandlers handlers, Control c, string evt,
+    public static void Wire(HtmlHandlers? handlers, Control c, string evt,
                      string name, string mod) {
         if (evt == "") { return; }
         c.SetHandler(evt, name);
         if (handlers == null) { return; }
-        Action a = handlers.Find(name);
+        Action? a = handlers.Find(name);
         if (a != null) {
             if (mod == "") { c.BindEvent(evt, a); }
             else { c.BindEvent(evt, WrapModifier(a, mod)); }
@@ -805,26 +818,27 @@ public partial class Html {
                 + "' not registered (" + evt + " on " + c.name + ")");
         }
     }
-    public static void WireArg(HtmlHandlers handlers, Control c, string evt,
+    public static void WireArg(HtmlHandlers? handlers, Control c, string evt,
                         string name, string arg) {
         WireArg(handlers, c, evt, name, arg, "");
     }
-    public static void WireArg(HtmlHandlers handlers, Control c, string evt,
+    public static void WireArg(HtmlHandlers? handlers, Control c, string evt,
                         string name, string arg, string mod) {
         if (evt == "") { return; }
         c.SetHandler(evt, name);
         c.handlerArg = arg;
         if (handlers == null) { return; }
-        Action<string> a = handlers.FindArg(name);
+        Action<string>? a = handlers.FindArg(name);
         if (a == null) { return; }
+        Action<string> fn = a;
         if (mod == "") {
             string captured = arg;
-            c.BindEvent(evt, () => { a(captured); });
+            c.BindEvent(evt, () => { fn(captured); });
         } else {
-            c.BindEvent(evt, WrapModifierArg(a, arg, mod));
+            c.BindEvent(evt, WrapModifierArg(fn, arg, mod));
         }
     }
-    public static void AutoLink(Control c, App app) {
+    public static void AutoLink(Control? c, App? app) {
         if (app == null || c == null) { return; }
         if (!(c is Element)) { return; }
         string href = c.CssAttr("href");
@@ -841,7 +855,8 @@ public partial class Html {
         if (root == null) { return; }
         Html.AutoLink(root, app);
         for (int i = 0; i < root.ChildCount(); i = i + 1) {
-            Html.AutoLinkTree(root.ChildAt(i), app);
+            Control? kid = root.ChildAt(i);
+            if (kid != null) { Html.AutoLinkTree(kid, app); }
         }
     }
     public static bool Navigable(string href) {
@@ -850,16 +865,17 @@ public partial class Html {
         return HtmlText.StartsWith(low, "http://")
             || HtmlText.StartsWith(low, "https://");
     }
-    public static void OpenLink(App app, string url, bool newWindow) {
-        if (!newWindow && linkNavigator != null) {
-            linkNavigator(app, url);
+    public static void OpenLink(App? app, string url, bool newWindow) {
+        LinkNavigateFn? nav = linkNavigator;
+        if (!newWindow && nav != null && app != null) {
+            nav(app, url);
             return;
         }
         Html.OpenInSystemBrowser(url);
     }
     public static void OpenInSystemBrowser(string url) { Process.OpenUrl(url); }
-    static LinkNavigateFn linkNavigator;
-    public static void SetLinkNavigator(LinkNavigateFn fn) { linkNavigator = fn; }
+    static LinkNavigateFn? linkNavigator;
+    public static void SetLinkNavigator(LinkNavigateFn? fn) { linkNavigator = fn; }
 }
 
 public delegate bool LinkNavigateFn(App app, string url);

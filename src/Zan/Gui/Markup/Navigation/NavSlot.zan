@@ -8,20 +8,23 @@ using Zan.Gui.Widget;
 namespace Zan.Gui.Markup.Navigation;
 
 internal class NavSlotLoaderRelay {
-    public weak Control view;
-    public weak App hostApp;
-    public NavLoaderFn loader;
-    public JsonValue args;
-    public Action<Control, JsonValue> onData;
+    public weak Control? view;
+    public weak App? hostApp;
+    public NavLoaderFn? loader;
+    public JsonValue? args;
+    public Action<Control, JsonValue>? onData;
 
     public JsonValue Load(CancellationToken tok) {
-        return loader(args, tok);
+        NavLoaderFn? fn = loader;
+        if (fn == null) { return JsonValue.NewNull(); }
+        return fn(args, tok);
     }
 
     public void Deliver(JsonValue data) {
-        Control liveView = view;
-        if (liveView != null && onData != null) { onData(liveView, data); }
-        App liveApp = hostApp;
+        Control? liveView = view;
+        Action<Control, JsonValue>? cb = onData;
+        if (liveView != null && cb != null) { cb(liveView, data); }
+        App? liveApp = hostApp;
         if (liveApp != null) { liveApp.RequestRedraw(); }
     }
 }
@@ -36,10 +39,10 @@ public class NavSlot : Panel {
     public override string Kind() { return "Panel"; }
 
     private string currentRoute;
-    private Control currentView;
+    private Control? currentView;
     private List<string> history;
     private Dict<string, Control> keptViews;
-    private UiBackgroundScope loaderScope;
+    private UiBackgroundScope? loaderScope;
     private bool retired;
 
     public NavSlot() : base() {
@@ -57,14 +60,14 @@ public class NavSlot : Panel {
     }
 
     public string CurrentRoute() { return this.currentRoute; }
-    public Control CurrentView() { return this.currentView; }
+    public Control? CurrentView() { return this.currentView; }
     public bool CanGoBack() { return this.history != null && this.history.Count > 0; }
 
     public bool Navigate(string routeName) {
         return this.NavigateArgs(routeName, null, true);
     }
 
-    public bool Navigate(string routeName, JsonValue args) {
+    public bool Navigate(string routeName, JsonValue? args) {
         return this.NavigateArgs(routeName, args, true);
     }
 
@@ -78,8 +81,9 @@ public class NavSlot : Panel {
 
     public void Retire() {
         this.retired = true;
-        if (this.loaderScope != null) {
-            this.loaderScope.Dispose();
+        UiBackgroundScope? ls = this.loaderScope;
+        if (ls != null) {
+            ls.Dispose();
             this.loaderScope = null;
         }
         this.RemoveAll();
@@ -89,30 +93,34 @@ public class NavSlot : Panel {
         this.currentRoute = "";
     }
 
-    private bool NavigateArgs(string routeName, JsonValue args, bool pushHistory) {
+    private bool NavigateArgs(string routeName, JsonValue? args, bool pushHistory) {
         if (this.retired || routeName == null || routeName == "") { return false; }
-        NavRoute target = Nav.Find(routeName);
-        if (target == null || target.make == null) { return false; }
+        NavRoute? target = Nav.Find(routeName);
+        if (target == null) { return false; }
+        NavPageFactory? make = target.make;
+        if (make == null) { return false; }
 
         // 1. 离页守卫检查（未保存修改拦截等）
         if (this.currentRoute != "" && this.currentRoute != routeName) {
-            NavRoute curRoute = Nav.Find(this.currentRoute);
-            if (curRoute != null && curRoute.beforeLeave != null) {
-                if (!curRoute.beforeLeave(this.currentRoute, routeName)) {
+            NavRoute? curRoute = Nav.Find(this.currentRoute);
+            if (curRoute != null) {
+                NavLeaveGuard? guard = curRoute.beforeLeave;
+                if (guard != null && !guard(this.currentRoute, routeName)) {
                     return false;
                 }
             }
         }
 
         // 2. 取消上一路由的在途异步加载
-        if (this.loaderScope != null) { this.loaderScope.CancelAll(); }
+        UiBackgroundScope? ls0 = this.loaderScope;
+        if (ls0 != null) { ls0.CancelAll(); }
 
         // 3. 记录历史并切离旧视图
         if (pushHistory && this.currentRoute != "" && this.currentRoute != routeName) {
             this.history.Add(this.currentRoute);
         }
         if (this.currentRoute != "") {
-            NavRoute prevRoute = Nav.Find(this.currentRoute);
+            NavRoute? prevRoute = Nav.Find(this.currentRoute);
             if (prevRoute != null && !prevRoute.keepAlive && this.keptViews.ContainsKey(this.currentRoute)) {
                 this.keptViews.Remove(this.currentRoute);
             }
@@ -120,35 +128,38 @@ public class NavSlot : Panel {
         this.RemoveAll();
 
         // 4. 复用 keepAlive 视图或新建视图
-        Control view = null;
+        Control? view = null;
         if (target.keepAlive && this.keptViews.ContainsKey(routeName)) {
-            this.keptViews.TryGetValue(routeName, out view);
+            Control kept;
+            if (this.keptViews.TryGetValue(routeName, out kept)) { view = kept; }
         }
         if (view == null) {
-            view = target.make();
+            view = make();
             if (view == null) { return false; }
             if (target.keepAlive) { this.keptViews.Add(routeName, view); }
         }
         this.currentRoute = routeName;
         this.currentView = view;
         this.Add(view);
-        if (target.enter != null) { target.enter(null, args); }
+        NavEnterHandler? enter = target.enter;
+        if (enter != null) { enter(null, args); }
 
         // 5. 触发并行路由 Loader（有 App 时走后台线程 + UI 安全回填，无 App 时直调便于无头单测）
-        if (target.loader != null) {
+        NavLoaderFn? loader = target.loader;
+        if (loader != null) {
             App? hostApp = this.FindApp();
-            NavLoaderFn loader = target.loader;
-            Action<Control, JsonValue> onData = target.onData;
+            Action<Control, JsonValue>? onData = target.onData;
             if (hostApp != null) {
-                if (this.loaderScope == null) { this.loaderScope = new UiBackgroundScope(hostApp); }
-                else { this.loaderScope.BindApp(hostApp); }
+                UiBackgroundScope? ls = this.loaderScope;
+                if (ls == null) { ls = new UiBackgroundScope(hostApp); this.loaderScope = ls; }
+                else { ls.BindApp(hostApp); }
                 NavSlotLoaderRelay relay = new NavSlotLoaderRelay();
                 relay.view = view;
                 relay.hostApp = hostApp;
                 relay.loader = loader;
                 relay.args = args;
                 relay.onData = onData;
-                this.loaderScope.Run<JsonValue>(relay.Load, relay.Deliver);
+                ls.Run<JsonValue>(relay.Load, relay.Deliver);
             } else {
                 JsonValue data = loader(args, CancellationToken.None);
                 if (onData != null) { onData(view, data); }

@@ -5,7 +5,9 @@ using Zan.Gui.Markup;
 namespace Zan.Gui.Markup.Forms;
 public partial class ChildWindow {
     public virtual bool HasAotView() { return false; }
-    public virtual Control BuildAotTree(App app) { return null; }
+    public virtual Control BuildAotTree(App app) {
+        throw new InvalidOperationException("AOT view tree is not generated for " + this.GetType().Name);
+    }
     public virtual void SyncAotFromView() { }
     public virtual void SyncAotBindings() { }
     public virtual void RunAotOnLoad() { }
@@ -19,13 +21,14 @@ public partial class ChildWindow {
             if (tree is Element) { ((Element)tree).Grow(); }
             this.SetRootView(tree);
         }
-        if (this.root == null) { return; }
-        this.MountSlots(this.root);
-        object vm = this.ViewModel();
+        Control? curRoot = this.root;
+        if (curRoot == null) { return; }
+        this.MountSlots(curRoot);
+        object? vm = this.ViewModel();
         if (this.AotHasTemplates() || vm != null) {
             Html.InstallDocument();
             ModelBinder b = this.Binder();
-            b.SetRoot(this.root, vm != null ? vm : (object)this);
+            b.SetRoot(curRoot, vm != null ? vm : (object)this);
             this.RegisterHandlers(b);
             curHost.RegisterModelHost(b);
             b.Wire();
@@ -34,7 +37,7 @@ public partial class ChildWindow {
         this.SyncAotBindings();
     }
 
-    protected void OpenHostAotCore(App parent) {
+    protected void OpenHostAotCore(App? parent) {
         if (!this.designAssembled) {
             this.designAssembled = true;
             this.OnCreate();
@@ -54,60 +57,64 @@ public partial class ChildWindow {
         destroyed = false;
         open = true;
         idBase = this.IdBase();
-        host = App.CreateChild(this.Title(), this.Width(), this.Height());
-        if (host == null) {
+        App? created = App.CreateChild(this.Title(), this.Width(), this.Height());
+        host = created;
+        if (created == null) {
             open = false;
             return;
         }
-        host.SetRootControl(root);
-        host.ApplySkinName(this.StandaloneSkin());
-        if (host.SkinName() == "") { host.ApplySkin(1); }
-        host.SetChromeButtons(this.ShowTheme(), this.ShowPin(), this.ShowMinimize(),
-                              this.ShowMaximize());
+        created.SetRootControl(root);
+        created.ApplySkinName(this.StandaloneSkin());
+        if (created.SkinName() == "") { created.ApplySkin(1); }
+        created.SetChromeButtons(this.ShowTheme(), this.ShowPin(), this.ShowMinimize(),
+                                 this.ShowMaximize());
         this.MountAotChildTree();
-        if (root != null) { root.InheritApp(host); }
+        Control? curRoot = root;
+        if (curRoot != null) { curRoot.InheritApp(created); }
         this.EnsureHostLayoutRegistration();
-        AnimationTimeline.For(host);
-        host.Show();
-        host.RequestRedraw();
+        AnimationTimeline.For(created);
+        created.Show();
+        created.RequestRedraw();
     }
 
-    private HtmlDoc FindDesign(WindowDocumentLoader load) {
+    private HtmlDoc? FindDesign(WindowDocumentLoader load) {
         if (this.root != null) { return null; }
         string tname = this.DesignName();
         if (tname == null || tname == "") { tname = this.GetType().Name; }
-        string html = HtmlDocs.Find(tname);
+        string? html = HtmlDocs.Find(tname);
         return html != null ? load(html) : null;
     }
-    private void AssembleDesign(Func<HtmlDoc> load) {
+    private void AssembleDesign(Func<HtmlDoc?>? load) {
         if (this.designAssembled) { return; }
-        HtmlDoc doc = load != null ? load() : null;
+        HtmlDoc? doc = load != null ? load() : null;
         this.designAssembled = true;
         if (doc != null && doc.root != null) {
             this.designCss = doc.css;
             this.SetView(doc.root, this);
         }
         this.OnCreate();
-        if (this.root == null) { return; }
-        object vm = this.ViewModel();
-        if (vm != null) { this.SetView(this.root, vm); }
-        this.MountSlots(this.root);
+        Control? curRoot = this.root;
+        if (curRoot == null) { return; }
+        object? vm = this.ViewModel();
+        if (vm != null) { this.SetView(curRoot, vm); }
+        this.MountSlots(curRoot);
     }
     protected virtual void OnLoad(ChildWindow window) { }
     protected virtual void RegisterHandlers(ModelBinder binder) { }
     protected virtual void MountSlots(Control tree) { }
 
     protected void MountSlot(string slotName, Control child) {
-        if (this.root == null || slotName == null || slotName == "" || child == null) { return; }
-        Control slot = ChildWindow.FindMountSlot(this.root, slotName);
+        Control? curRoot = this.root;
+        if (curRoot == null || slotName == null || slotName == "" || child == null) { return; }
+        Control? slot = ChildWindow.FindMountSlot(curRoot, slotName);
         if (slot != null) { slot.With(child); }
     }
 
-    private static Control FindMountSlot(Control c, string slotName) {
+    private static Control? FindMountSlot(Control? c, string slotName) {
         if (c == null || c.Kind() == "template") { return null; }
         if (c.bindMount == slotName) { return c; }
         for (int i = 0; i < c.ChildCount(); i = i + 1) {
-            Control found = ChildWindow.FindMountSlot(c.ChildAt(i), slotName);
+            Control? found = ChildWindow.FindMountSlot(c.ChildAt(i), slotName);
             if (found != null) { return found; }
         }
         return null;
@@ -115,21 +122,23 @@ public partial class ChildWindow {
 
     void AssembleDoc() { this.AssembleDoc(false); }
     private void AssembleDoc(bool explicitHandlers) {
-        if (this.root == null || host == null) { return; }
+        Control? curRoot = this.root;
+        App? curHost = host;
+        if (curRoot == null || curHost == null) { return; }
         if (this.designCss != null && this.designCss != "") {
-            string scope = host.NextLoadScope();
-            host.ApplyScopedTree(this.root, HtmlScope.Styles(this.designCss, scope), scope);
+            string scope = curHost.NextLoadScope();
+            curHost.ApplyScopedTree(curRoot, HtmlScope.Styles(this.designCss, scope), scope);
         }
         ModelBinder b = this.Binder();
-        if (b.Model() == null) { b.SetRoot(this.root, this); }
-        object bm = b.Model();
+        if (b.Model() == null) { b.SetRoot(curRoot, this); }
+        object? bm = b.Model();
         try {
             if (!explicitHandlers) {
                 this.RegisterHandlers(b);
-                DocWire.CheckHandlers(this.root, b, this.GetType().Name);
+                DocWire.CheckHandlers(curRoot, b, this.GetType().Name);
             }
-            if (!(bm is JsonValue) && !(bm is JsonDoc)) {
-                DocWire.CheckBinds(this.root, bm, this.GetType().Name);
+            if (bm != null && !(bm is JsonValue) && !(bm is JsonDoc)) {
+                DocWire.CheckBinds(curRoot, bm, this.GetType().Name);
             }
         } catch (Exception) {
             b.Detach();
@@ -137,11 +146,11 @@ public partial class ChildWindow {
             this.root = null;
             throw;
         }
-        host.RegisterModelHost(b);
+        curHost.RegisterModelHost(b);
         b.Wire();
         this.OnLoad(this);
     }
-    void OpenHost(App parent) {
+    void OpenHost(App? parent) {
         if (this.HasAotView()) {
             this.OpenHostAotCore(parent);
             return;
@@ -149,16 +158,16 @@ public partial class ChildWindow {
         this.AssembleDesign(() => this.FindDesign(Html.ParseComponent));
         this.OpenHostView(parent, false);
     }
-    public void OpenHostWith(App parent, ControlFactoryFn factory) {
+    public void OpenHostWith(App? parent, ControlFactoryFn factory) {
         this.AssembleDesign(() => this.FindDesign((string html) => Html.ParseWith(html, "", null, factory)));
         this.OpenHostView(parent, false);
     }
-    public void OpenHostWith(App parent, string document, ControlFactoryFn factory,
+    public void OpenHostWith(App? parent, string document, ControlFactoryFn factory,
                              Action<ModelBinder> register) {
         this.AssembleEmbeddedDesign(document, factory, register);
         this.OpenHostView(parent, true);
     }
-    protected void OpenPreparedHost(App parent) {
+    protected void OpenPreparedHost(App? parent) {
         this.AssembleDesign(null);
         this.OpenHostView(parent, false);
     }
@@ -183,6 +192,7 @@ public partial class ChildWindow {
         this.AssembleDesign(() => Html.ParseEmbedded(document, factory));
         ModelBinder current = this.Binder();
         register(current);
-        if (this.root != null) { DocWire.CheckHandlers(this.root, current, this.GetType().Name); }
+        Control? curRoot = this.root;
+        if (curRoot != null) { DocWire.CheckHandlers(curRoot, current, this.GetType().Name); }
     }
 }

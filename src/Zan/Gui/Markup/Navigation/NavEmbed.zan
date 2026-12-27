@@ -6,6 +6,6 @@ using Zan.Gui.Widget;
 namespace Zan.Gui.Markup.Navigation;
 
 public class NavEmbed {
-    public weak Tabs tabs;
-    public List<string> names;
+    public weak Tabs? tabs;
+    public List<string> names = new List<string>();
 }

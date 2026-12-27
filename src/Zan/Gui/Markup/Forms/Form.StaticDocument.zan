@@ -4,30 +4,33 @@ using Zan.Gui.Markup;
 namespace Zan.Gui.Markup.Forms;
 public partial class Form {
     public void ShowStaticWith(ControlFactoryFn factory, Action<HandlerRegistry> register,
-                               Action<Form> onLoad = null) {
+                               Action<Form>? onLoad = null) {
         string name = this.GetType().Name;
-        string html = HtmlDocs.Find(name);
+        string? html = HtmlDocs.Find(name);
         if (html == null) { throw new FileNotFoundException("Window document not found: " + name); }
         this.MountStaticDocument(false, Html.ParseWith(html, "", null, factory), register, onLoad);
         this.RunWiredDocument();
     }
     public void ShowStaticWith(string document, ControlFactoryFn factory,
-                               Action<HandlerRegistry> register, Action<Form> onLoad = null) {
+                               Action<HandlerRegistry> register, Action<Form>? onLoad = null) {
         this.MountStaticDocument(false, Html.ParseEmbedded(document, factory), register, onLoad);
         this.RunWiredDocument();
     }
     public void ShowOffscreenStaticWith(string document, ControlFactoryFn factory,
-                                        Action<HandlerRegistry> register, Action<Form> onLoad = null) {
+                                        Action<HandlerRegistry> register, Action<Form>? onLoad = null) {
         this.MountStaticDocument(true, Html.ParseEmbedded(document, factory), register, onLoad);
     }
-    private void MountStaticDocument(bool offscreen, HtmlDoc doc, Action<HandlerRegistry> register,
-                                     Action<Form> onLoad) {
+    private void MountStaticDocument(bool offscreen, HtmlDoc? doc, Action<HandlerRegistry> register,
+                                     Action<Form>? onLoad) {
         if (register == null) { throw new ArgumentNullException("register"); }
         HandlerRegistry actions = new HandlerRegistry();
         register(actions);
-        if (doc != null && doc.root != null) {
-            Form.CheckStaticDocument(doc.root, actions);
-            Form.WireDocNode(doc.root, actions);
+        if (doc != null) {
+            Control? docTree = doc.root;
+            if (docTree != null) {
+                Form.CheckStaticDocument(docTree, actions);
+                Form.WireDocNode(docTree, actions);
+            }
         }
         this.MountDocument(offscreen, doc);
         if (onLoad != null) { onLoad(this); }

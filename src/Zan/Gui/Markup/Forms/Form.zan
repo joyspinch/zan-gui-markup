@@ -11,11 +11,11 @@ namespace Zan.Gui.Markup.Forms;
 // 并驱动帧循环，每帧在标题栏装饰之下布局并渲染整棵树。
 public partial class Form : WindowRoot {
     public override string Kind() { return "Form"; }
-    App app;
-    string title;
-    List<FormTask> tasks;
-    UiBackgroundScope backgroundScope;
-    HandlerRegistry handlers;
+    App? app;
+    string title = "";
+    List<FormTask> tasks = new List<FormTask>();
+    UiBackgroundScope? backgroundScope;
+    HandlerRegistry handlers = new HandlerRegistry();
     bool docWired;
     private bool localAnimation;
     private bool reusePaintLayout = true;
@@ -41,12 +41,15 @@ public partial class Form : WindowRoot {
     static Form Create(string title, int width, int height) { return new Form(title, width, height); }
     static Form CreateDark(string title, int width, int height) {
         Form f = new Form(title, width, height);
-        f.app.SetDark(true);
-        f.app.EnableSkins(1);
+        App? a = f.app;
+        if (a != null) {
+            a.SetDark(true);
+            a.EnableSkins(1);
+        }
         return f;
     }
     // 底层 App（画布、主题、事件泵、时钟）。
-    public override App GetApp() {
+    public override App? GetApp() {
         return app;
     }
 
@@ -55,30 +58,36 @@ public partial class Form : WindowRoot {
     void SetTitle(string text) {
         if (this.title == text) { return; }
         this.title = text;
-        app.SetWindowTitle(text);
-        app.RequestRedraw();
+        App? a = app;
+        if (a != null) {
+            a.SetWindowTitle(text);
+            a.RequestRedraw();
+        }
     }
     string Title() { return this.title; }
     // 获取窗口生命周期绑定的后台任务作用域（关闭/退出时自动取消全部在途任务）。
     public UiBackgroundScope Background() {
-        if (this.backgroundScope == null) {
-            this.backgroundScope = new UiBackgroundScope(this.app);
+        UiBackgroundScope? bs = this.backgroundScope;
+        if (bs == null) {
+            bs = new UiBackgroundScope(this.app);
+            this.backgroundScope = bs;
         } else if (this.app != null) {
-            this.backgroundScope.BindApp(this.app);
+            bs.BindApp(this.app);
         }
-        return this.backgroundScope;
+        return bs;
     }
     // 在后台线程执行耗时工作，并在窗口仍存活且未取消时安全回填 UI 线程。
-    public void RunBackground<T>(Func<CancellationToken, T> work, Action<T> onDone,
-                                 Action<Exception> onError = null) {
+    public void RunBackground<T>(Func<CancellationToken, T> work, Action<T>? onDone,
+                                 Action<Exception>? onError = null) {
         this.Background().Run<T>(work, onDone, onError);
     }
-    public void RunBackgroundAction(Action<CancellationToken> work, Action onDone = null,
-                                    Action<Exception> onError = null) {
+    public void RunBackgroundAction(Action<CancellationToken> work, Action? onDone = null,
+                                    Action<Exception>? onError = null) {
         this.Background().RunAction(work, onDone, onError);
     }
     void Close() {
-        if (this.backgroundScope != null) { this.backgroundScope.Dispose(); }
+        UiBackgroundScope? bs = this.backgroundScope;
+        if (bs != null) { bs.Dispose(); }
         if (app != null) { app.RequestClose(); }
     }
     void Minimize() {
@@ -146,21 +155,23 @@ public partial class Form : WindowRoot {
     override string StyleType() { return "window"; }
     override int StyleDisplay() { return computedStyle == null ? 1 : base.StyleDisplay(); }
     override int StyleFlexDir() { return computedStyle == null ? 1 : base.StyleFlexDir(); }
-    Action frameHook;
-    void FrameHook(Action a) { frameHook = a; }
-    private Action frameUpdate;
+    Action? frameHook;
+    void FrameHook(Action? a) { frameHook = a; }
+    private Action? frameUpdate;
     // 在 Run 前设置。每次窗口开帧、布局前执行，空轮询和队列延期不会触发。
-    public void FrameUpdate(Action update) { frameUpdate = update; }
-    Action exitHook;
-    void OnExit(Action a) { exitHook = a; }
+    public void FrameUpdate(Action? update) { frameUpdate = update; }
+    Action? exitHook;
+    void OnExit(Action? a) { exitHook = a; }
     FormTask Every(int ms, Action a) {
         FormTask t = new FormTask(ms, a, true);
-        t.Schedule(app.nowMs + t.Period());
+        int baseMs = app != null ? app.nowMs : BackendWindow.GetTickMs();
+        t.Schedule(baseMs + t.Period());
         tasks.Add(t);
         return t;
     }
     void PumpTasks() {
         if (tasks.Count == 0) { return; }
+        App? curApp = app;
         int now = BackendWindow.GetTickMs();
         int soonest = 0 - 1;
         for (int i = 0; i < tasks.Count; i = i + 1) {
@@ -168,16 +179,16 @@ public partial class Form : WindowRoot {
             if (now >= t.Due()) {
                 t.Fire();
                 t.Schedule(t.NextDue(now));
-                if (t.Redraws()) { app.RequestRedraw(); }
+                if (t.Redraws() && curApp != null) { curApp.RequestRedraw(); }
             }
             int wait = t.Due() - now;
             if (wait < 0) { wait = 0; }
             if (soonest < 0 || wait < soonest) { soonest = wait; }
         }
-        if (soonest >= 0) { app.RequestWakeIn(soonest); }
+        if (soonest >= 0 && curApp != null) { curApp.RequestWakeIn(soonest); }
     }
     void FoldTaskDeadlines() {
-        if (tasks.Count == 0) { return; }
+        if (tasks.Count == 0 || app == null) { return; }
         int now = BackendWindow.GetTickMs();
         int soonest = 0 - 1;
         for (int i = 0; i < tasks.Count; i = i + 1) {
@@ -187,7 +198,7 @@ public partial class Form : WindowRoot {
         }
         if (soonest >= 0) { app.RequestWakeIn(soonest); }
     }
-    Control Ctl(string name) { return this.Find(name); }
+    Control? Ctl(string name) { return this.Find(name); }
     T Get<T>(string name) {
         Control? c = this.Find(name);
         if (c == null) { return null; }
@@ -199,35 +210,35 @@ public partial class Form : WindowRoot {
     void On(string name, ControlEvent a) { handlers.SetSender(name, a); }
     void On(string name, ControlItemEvent a) { handlers.SetItem(name, a); }
     void HandleItem(string name, ControlItemEvent a) { handlers.SetItem(name, a); }
-    Action Handle(string name) { return handlers.Get(name); }
+    Action? Handle(string name) { return handlers.Get(name); }
     void Call(string name) {
-        Action a = handlers.Get(name);
+        Action? a = handlers.Get(name);
         if (a != null) { a(); }
-        ControlEvent s = handlers.GetSender(name);
-        if (s != null) { s(null); }
-        Action<string> aa = handlers.GetArg(name);
+        ControlEvent? s = handlers.GetSender(name);
+        if (s != null) { s(this); }
+        Action<string>? aa = handlers.GetArg(name);
         if (aa != null) { aa(""); }
     }
     void Call(string name, Control sender) {
-        Action a = handlers.Get(name);
+        Action? a = handlers.Get(name);
         if (a != null) { a(); }
-        ControlItemEvent ia = handlers.GetItem(name);
-        if (ia != null) { ia(sender, sender != null ? sender.item : null); }
-        ControlEvent s = handlers.GetSender(name);
-        if (s != null) { s(sender); }
+        ControlItemEvent? ia = handlers.GetItem(name);
+        if (ia != null && sender != null) { ia(sender, sender.item); }
+        ControlEvent? s = handlers.GetSender(name);
+        if (s != null && sender != null) { s(sender); }
     }
     void Call(string name, Control sender, object item) {
-        Action a = handlers.Get(name);
+        Action? a = handlers.Get(name);
         if (a != null) { a(); }
-        ControlItemEvent ia = handlers.GetItem(name);
+        ControlItemEvent? ia = handlers.GetItem(name);
         if (ia != null) { ia(sender, item); }
-        ControlEvent s = handlers.GetSender(name);
+        ControlEvent? s = handlers.GetSender(name);
         if (s != null) { s(sender); }
     }
     void Call(string name, string arg) {
-        Action a = handlers.Get(name);
+        Action? a = handlers.Get(name);
         if (a != null) { a(); }
-        Action<string> aa = handlers.GetArg(name);
+        Action<string>? aa = handlers.GetArg(name);
         if (aa != null) { aa(arg); }
     }
     void WireDocEvents() {
@@ -237,40 +248,44 @@ public partial class Form : WindowRoot {
             Form.WireDocNode(this.ChildAt(i), this.handlers);
         }
     }
-    private static void WireDocNode(Control c, HandlerRegistry handlers) {
+    private static void WireDocNode(Control? c, HandlerRegistry handlers) {
+        if (c == null) { return; }
         for (int i = 0; i < c.events.Count; i = i + 1) {
             string evt = c.events[i].key;
             string hname = c.events[i].val;
             if (hname == "") { continue; }
-            ControlItemEvent ia = handlers.GetItem(hname);
+            ControlItemEvent? ia = handlers.GetItem(hname);
             if (ia != null) {
+                ControlItemEvent itemFn = ia;
                 Control sc = c;
-                c.BindEvent(evt, () => { ia(sc, sc.item); });
+                c.BindEvent(evt, () => { itemFn(sc, sc.item); });
                 continue;
             }
-            ControlEvent sa = handlers.GetSender(hname);
+            ControlEvent? sa = handlers.GetSender(hname);
             if (sa != null) {
+                ControlEvent senderFn = sa;
                 Control sc = c;
-                c.BindEvent(evt, () => { sa(sc); });
+                c.BindEvent(evt, () => { senderFn(sc); });
                 continue;
             }
             if (c.handlerArg != "") {
-                Action<string> aa = handlers.GetArg(hname);
+                Action<string>? aa = handlers.GetArg(hname);
                 if (aa != null) {
+                    Action<string> argFn = aa;
                     string arg = c.handlerArg;
-                    c.BindEvent(evt, () => { aa(arg); });
+                    c.BindEvent(evt, () => { argFn(arg); });
                     continue;
                 }
             }
-            Action a = handlers.Get(hname);
+            Action? a = handlers.Get(hname);
             if (a != null) { c.BindEvent(evt, a); }
         }
         for (int j = 0; j < c.ChildCount(); j = j + 1) {
             Form.WireDocNode(c.ChildAt(j), handlers);
         }
     }
-    internal AppLoopRegistration hostLayoutRegistration;
-    private AppPreparationProof hostLayoutProofScratch;
+    internal AppLoopRegistration? hostLayoutRegistration;
+    private AppPreparationProof? hostLayoutProofScratch;
     private bool hostLayoutProofBusy;
     private bool HostLayoutCurrent(App a, AppLoopRegistration ticket, AppPreparationProof proof,
             int revision, int phase, long sequence, bool forInput) {
@@ -282,18 +297,20 @@ public partial class Form : WindowRoot {
             && a.HostPhaseCurrent(ticket, proof, revision);
     }
     internal bool SyncHostLayout(App a, bool forInput) {
-        AppLoopRegistration ticket = hostLayoutRegistration;
-        if (a != app || ticket == null || !a.LiveLoopRegistration(ticket) || ticket.host != a) { return false; }
+        AppLoopRegistration? ticket = hostLayoutRegistration;
+        if (a == null || a != app || ticket == null || !a.LiveLoopRegistration(ticket) || ticket.host != a) { return false; }
         bool claimScratch = !hostLayoutProofBusy;
         AppPreparationProof proof;
         if (claimScratch) {
             hostLayoutProofBusy = true;
-            if (hostLayoutProofScratch == null) {
-                hostLayoutProofScratch = new AppPreparationProof(ticket);
+            AppPreparationProof? scratch = hostLayoutProofScratch;
+            if (scratch == null) {
+                scratch = new AppPreparationProof(ticket);
+                hostLayoutProofScratch = scratch;
             } else {
-                hostLayoutProofScratch.Reset(ticket);
+                scratch.Reset(ticket);
             }
-            proof = hostLayoutProofScratch;
+            proof = scratch;
         } else {
             proof = new AppPreparationProof(ticket);
         }
@@ -318,14 +335,14 @@ public partial class Form : WindowRoot {
             if (claimScratch) { hostLayoutProofBusy = false; }
         }
     }
-    private bool ContinueFormFrame(App a, AppLoopRegistration ticket, string boundary = "form") {
-        if (app == a && hostLayoutRegistration == ticket && a.HostLayoutPrepared(ticket)) { return true; }
+    private bool ContinueFormFrame(App a, AppLoopRegistration? ticket, string boundary = "form") {
+        if (app == a && ticket != null && hostLayoutRegistration == ticket && a.HostLayoutPrepared(ticket)) { return true; }
         a.TracePreparationFailure(boundary);
         a.AbortPreparationFrame();
         return false;
     }
     internal void RenderPreparedFrame(App a) {
-        AppLoopRegistration ticket = hostLayoutRegistration;
+        AppLoopRegistration? ticket = hostLayoutRegistration;
         if (!ContinueFormFrame(a, ticket)) { return; }
         int top = a.ContentTop();
         a.RenderBackground(0, top, a.canvas.Width(), a.canvas.Height() - top, 0);
@@ -339,15 +356,17 @@ public partial class Form : WindowRoot {
         if (!ContinueFormFrame(a, ticket, "form-after-writeback")) { return; }
     }
     protected void RunScoped(Action loop) {
+        App? scopeApp0 = app;
+        if (scopeApp0 == null) { return; }
+        App scopeApp = scopeApp0;
         App? prior = App.FrameApp();
-        Control? priorInputRoot = app.rootControl;
-        FrameBody? priorBody = app.frameBody;
-        Action? priorUpdate = app.frameUpdate;
-        AppLoopRegistration priorLayout = hostLayoutRegistration;
-        AppLoopRegistration scopeLayout = app.RegisterLoopParticipant(this, new FormHostLayout(this));
+        Control? priorInputRoot = scopeApp.rootControl;
+        FrameBody? priorBody = scopeApp.frameBody;
+        Action? priorUpdate = scopeApp.frameUpdate;
+        AppLoopRegistration? priorLayout = hostLayoutRegistration;
+        AppLoopRegistration scopeLayout = scopeApp.RegisterLoopParticipant(this, new FormHostLayout(this));
         hostLayoutRegistration = scopeLayout;
         try {
-            App scopeApp = app;
             scopeApp.frameUpdate = frameUpdate;
             scopeApp.SetFrameBody(() => {
                 this.RenderPreparedFrame(scopeApp);
@@ -355,14 +374,14 @@ public partial class Form : WindowRoot {
                 scopeApp.RenderChrome(title);
                 if (!this.ContinueFormFrame(scopeApp, scopeLayout)) { return; }
             });
-            app.SetRootControl(this);
+            scopeApp.SetRootControl(this);
             scopeApp.RunWindowLoop(loop);
         } finally {
             scopeLayout.Invalidate();
             if (hostLayoutRegistration == scopeLayout) { hostLayoutRegistration = priorLayout; }
-            app.SetRootControl(priorInputRoot);
-            app.frameUpdate = priorUpdate;
-            app.SetFrameBody(priorBody);
+            scopeApp.SetRootControl(priorInputRoot);
+            scopeApp.frameUpdate = priorUpdate;
+            scopeApp.SetFrameBody(priorBody);
             App.SetFrameApp(prior);
         }
     }
@@ -377,70 +396,78 @@ public partial class Form : WindowRoot {
         if (app != null) { app.RequestRedraw(); }
     }
     protected bool RenderPendingFormFrame() {
-        if (app.window.GetHandle() != 0 && !app.window.IsVisible()) { return false; }
-        if (!app.needsRedraw) { return false; }
-        app.TraceFullPresent(10, false);
-        app.TraceFullPresent(12, true);
-        app.SafeFrame(app.frameBody, reusePaintLayout ? hostLayoutRegistration : null);
-        app.TraceFullPresent(12, false);
+        App? a = app;
+        if (a == null) { return false; }
+        if (a.window.GetHandle() != 0 && !a.window.IsVisible()) { return false; }
+        if (!a.needsRedraw) { return false; }
+        a.TraceFullPresent(10, false);
+        a.TraceFullPresent(12, true);
+        a.SafeFrame(a.frameBody, reusePaintLayout ? hostLayoutRegistration : null);
+        a.TraceFullPresent(12, false);
         return true;
     }
     void Run() {
+        App? runApp0 = app;
+        if (runApp0 == null) { return; }
+        App runApp = runApp0;
         this.WireDocEvents();
-        AnimationTimeline.For(app).AutoBind(app);
+        AnimationTimeline.For(runApp).AutoBind(runApp);
         this.RunScoped(() => {
 #if WINDOWS || MACOS
-            if (app.window.GetHandle() == 0 || app.window.IsVisible()) {
-                app.Show();
+            if (runApp.window.GetHandle() == 0 || runApp.window.IsVisible()) {
+                runApp.Show();
             } else {
                 // Render while hidden so the native show can use an already painted surface.
-                app.PrepareWindowMetrics();
-                bool painted = app.SafeFrame(app.frameBody, reusePaintLayout ? hostLayoutRegistration : null);
-                if (!app.isRunning || app.window.NativeClosed()) { return; }
-                app.ShowPreparedWindow();
-                if (!painted) { app.RequestRedraw(); }
+                runApp.PrepareWindowMetrics();
+                bool painted = runApp.SafeFrame(runApp.frameBody, reusePaintLayout ? hostLayoutRegistration : null);
+                if (!runApp.isRunning || runApp.window.NativeClosed()) { return; }
+                runApp.ShowPreparedWindow();
+                if (!painted) { runApp.RequestRedraw(); }
             }
 #else
-            app.Show();
+            runApp.Show();
 #endif
-            while (app.isRunning) {
-                app.TraceFullPresent(5, true);
-                if (!app.ProcessEvent()) { break; }
-                app.TraceFullPresent(5, false);
-                app.TraceFullPresent(6, true);
-                if (frameHook != null) { frameHook(); }
-                app.TraceFullPresent(6, false);
-                app.TraceFullPresent(7, true);
+            while (runApp.isRunning) {
+                runApp.TraceFullPresent(5, true);
+                if (!runApp.ProcessEvent()) { break; }
+                runApp.TraceFullPresent(5, false);
+                runApp.TraceFullPresent(6, true);
+                Action? fh = frameHook;
+                if (fh != null) { fh(); }
+                runApp.TraceFullPresent(6, false);
+                runApp.TraceFullPresent(7, true);
                 ChildWindows.PumpAll();
-                app.TraceFullPresent(7, false);
-                app.TraceFullPresent(8, true);
-                ChildWindows.FoldDeadlines(app);
-                app.TraceFullPresent(8, false);
-                app.TraceFullPresent(9, true);
+                runApp.TraceFullPresent(7, false);
+                runApp.TraceFullPresent(8, true);
+                ChildWindows.FoldDeadlines(runApp);
+                runApp.TraceFullPresent(8, false);
+                runApp.TraceFullPresent(9, true);
                 this.PumpTasks();
-                app.TraceFullPresent(9, false);
-                app.TraceFullPresent(10, true);
+                runApp.TraceFullPresent(9, false);
+                runApp.TraceFullPresent(10, true);
                 if (!this.RenderPendingFormFrame()) {
-                    app.TraceFullPresent(11, true);
+                    runApp.TraceFullPresent(11, true);
                     continue;
                 }
-                ChildWindows.FoldDeadlines(app);
+                ChildWindows.FoldDeadlines(runApp);
                 this.FoldTaskDeadlines();
             }
         });
-        if (this.backgroundScope != null) { this.backgroundScope.Dispose(); }
-        if (exitHook != null) { exitHook(); }
+        UiBackgroundScope? bs = this.backgroundScope;
+        if (bs != null) { bs.Dispose(); }
+        Action? eh = exitHook;
+        if (eh != null) { eh(); }
     }
     // 离屏连续会话（KeepOffscreenHost(true)）：打开 App 的离屏布局沿用（App.SetOffscreenLayoutReuse），
     // 后续 CaptureSnapshot / ProcessOffscreenInput 在没有布局改动时直接沿用上一次提交的整树布局。
     // 经控件公开接口（SetProp、增删子节点、类/内联样式、可见性、尺寸、滚动偏移）的改动会自动作废它；
     // 会话期间直接写控件/组件字段（含给 Binding 字段赋值）之后须 RequestRedraw。
     public void KeepOffscreenHost(bool on) {
-        App a = this.app;
+        App? a = this.app;
         if (a != null) { a.SetOffscreenLayoutReuse(on); }
     }
-    private FormHostLayout offscreenHostLayout;
-    private AppLoopRegistration offscreenHostTicket;
+    private FormHostLayout? offscreenHostLayout;
+    private AppLoopRegistration? offscreenHostTicket;
     private void CaptureSnapshotTicket(App a, AppLoopRegistration ticket) {
         a.snapshotInputSilenceDepth = a.snapshotInputSilenceDepth + 1;
         try {
@@ -457,10 +484,10 @@ public partial class Form : WindowRoot {
             a.snapshotInputSilenceDepth = a.snapshotInputSilenceDepth - 1;
         }
     }
-    private void RunWithOffscreenHost(Action<AppLoopRegistration> body, bool forSnapshot) {
-        App a = this.app;
+    private void RunWithOffscreenHost(Action<AppLoopRegistration>? body, bool forSnapshot) {
+        App? a = this.app;
         if (a == null || !a.isRunning || a.window.GetHandle() != 0) { return; }
-        AppLoopRegistration priorLayout = hostLayoutRegistration;
+        AppLoopRegistration? priorLayout = hostLayoutRegistration;
         Control? priorRoot = a.rootControl;
         if (priorLayout != null && a.LiveLoopRegistration(priorLayout) && priorLayout.host == a
                 && priorLayout.owner == this && a.CurrentHostLayout() == priorLayout
@@ -472,14 +499,15 @@ public partial class Form : WindowRoot {
                     && a.rootControl == priorRoot && a.inputRootGeneration == rootGeneration) {
                 if (forSnapshot) {
                     this.CaptureSnapshotTicket(a, priorLayout);
-                } else {
+                } else if (body != null) {
                     body(priorLayout);
                 }
             }
             return;
         }
-        if (offscreenHostLayout == null) { offscreenHostLayout = new FormHostLayout(this); }
-        AppLoopRegistration ticket = a.RegisterOrReuseLoopParticipant(this, offscreenHostLayout, offscreenHostTicket);
+        FormHostLayout? hostLay = offscreenHostLayout;
+        if (hostLay == null) { hostLay = new FormHostLayout(this); offscreenHostLayout = hostLay; }
+        AppLoopRegistration ticket = a.RegisterOrReuseLoopParticipant(this, hostLay, offscreenHostTicket);
         if (offscreenHostTicket == null) { offscreenHostTicket = ticket; }
         hostLayoutRegistration = ticket;
         int generation = ticket.generation;
@@ -496,7 +524,7 @@ public partial class Form : WindowRoot {
                     && a.rootControl == scopeRoot && a.inputRootGeneration == rootGeneration) {
                 if (forSnapshot) {
                     this.CaptureSnapshotTicket(a, ticket);
-                } else {
+                } else if (body != null) {
                     body(ticket);
                 }
             }
@@ -517,15 +545,16 @@ public partial class Form : WindowRoot {
     private void WithOffscreenHost(Action<AppLoopRegistration> body) {
         this.RunWithOffscreenHost(body, false);
     }
-    private ControlInputHost offscreenInputHost;
+    private ControlInputHost? offscreenInputHost;
     public void ProcessOffscreenInput(int kind, int x, int y, int button,
             int key, int mods, int flag) {
-        App a = this.app;
+        App? a = this.app;
         if (a == null || !a.isRunning || a.window.GetHandle() != 0) { return; }
         Control? root = a.rootControl;
         if (root == null) {
-            if (offscreenInputHost == null) { offscreenInputHost = new ControlInputHost(this); }
-            offscreenInputHost.Bind(a);
+            ControlInputHost? inputHost = offscreenInputHost;
+            if (inputHost == null) { inputHost = new ControlInputHost(this); offscreenInputHost = inputHost; }
+            inputHost.Bind(a);
             root = a.rootControl;
         }
         if (root == null || (!root.ContainsInputControl(this) && !this.ContainsHostedControl(root))) {
@@ -535,8 +564,8 @@ public partial class Form : WindowRoot {
             a.ProcessOffscreenInput(kind, x, y, button, key, mods, flag);
         });
     }
-    Canvas CaptureSnapshot() {
-        App a = this.app;
+    Canvas? CaptureSnapshot() {
+        App? a = this.app;
         if (a == null) { return null; }
         this.RunWithOffscreenHost(null, true);
         return a.canvas;

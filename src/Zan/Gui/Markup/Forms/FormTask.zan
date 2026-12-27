@@ -6,15 +6,15 @@ namespace Zan.Gui.Markup.Forms;
 public class FormTask {
     public int periodMs;
     public int dueMs;
-    public Action work;
+    public Action? work;
     public bool redraw;
-    FormTask(int ms, Action a) {
+    FormTask(int ms, Action? a) {
         this.InitTask(ms, a, true);
     }
-    FormTask(int ms, Action a, bool redrawFrame) {
+    FormTask(int ms, Action? a, bool redrawFrame) {
         this.InitTask(ms, a, redrawFrame);
     }
-    void InitTask(int ms, Action a, bool redrawFrame) {
+    void InitTask(int ms, Action? a, bool redrawFrame) {
         periodMs = ms;
         if (periodMs < 1) { periodMs = 1; }
         work = a;
@@ -37,6 +37,7 @@ public class FormTask {
         return next;
     }
     void Fire() {
-        if (work != null) { work(); }
+        Action? w = work;
+        if (w != null) { w(); }
     }
 }

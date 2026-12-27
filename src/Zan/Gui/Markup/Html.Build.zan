@@ -41,7 +41,7 @@ public partial class Html {
     public static void ApplyXProp(Control c, string key, string v) {
         if (c == null || key == null) { return; }
         if (v == null || v == "" || ((v[0] & 255) != 123 && (v[0] & 255) != 91)) { c.SetProp(key, v != null ? v : ""); return; }
-        JsonValue parsed = null;
+        JsonValue? parsed = null;
         try { parsed = JsonValue.Parse(v); } catch (Exception ex) {
             parsed = null;
         }
@@ -58,7 +58,7 @@ public partial class Html {
         }
         if (key == "props" && parsed.IsObject()) {
             for (int i = 0; i < parsed.Count(); i = i + 1) {
-                JsonValue val = parsed.ValAt(i);
+                JsonValue? val = parsed.ValAt(i);
                 if (val == null) { continue; }
                 if (val.IsString()) { c.SetProp(parsed.KeyAt(i), val.AsString("")); }
                 else if (val.IsBool()) { c.SetProp(parsed.KeyAt(i), val.AsBool(false) ? "true" : "false"); }
@@ -83,7 +83,7 @@ public partial class Html {
         if (cols == null) { return ""; }
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < cols.Count(); i = i + 1) {
-            JsonValue col = cols.At(i);
+            JsonValue? col = cols.At(i);
             if (col == null || !col.IsObject()) { continue; }
             string title = col.Str("title", "");
             if (title == "") { title = col.Str("field", ""); }
@@ -95,7 +95,7 @@ public partial class Html {
         }
         return sb.ToString();
     }
-    public static Control Build(WDoc wd, WNode n, HtmlDoc doc, HtmlHandlers handlers) {
+    public static Control Build(WDoc wd, WNode n, HtmlDoc? doc, HtmlHandlers? handlers) {
         Install();
         SetCloneFallback(ControlFactory.Create);
         return Html.BuildNode(wd, n, doc, handlers, ControlFactory.Create);
@@ -107,16 +107,17 @@ public partial class Html {
         }
         return false;
     }
-    private static Control BuildNode(WDoc wd, WNode n, HtmlDoc doc, HtmlHandlers handlers,
-                                     ControlFactoryFn factory) {
+    private static Control BuildNode(WDoc wd, WNode n, HtmlDoc? doc, HtmlHandlers? handlers,
+                                     ControlFactoryFn? factory) {
         string tag = n.tag;
         string id = HtmlText.NodeAttr(n.attrs, "id");
         string type = HtmlText.NodeAttr(n.attrs, "type").ToLower();
         bool compositeLabel = tag == "label" && Html.HasElementChild(n);
         string nativeKind = compositeLabel ? "" : Html.NativeKind(tag, type);
         string kind = compositeLabel ? "" : (nativeKind != "" ? nativeKind : TagToKind(tag));
-        Control c = (kind != "" && factory != null) ? factory(kind) : null;
-        if (c == null) {
+        Control? created = (kind != "" && factory != null) ? factory(kind) : null;
+        Control c;
+        if (created == null) {
             Element el = new Element();
             el.InitElement(tag, id);
             if (n.text != "") { el.AddText(n.text); }
@@ -129,7 +130,8 @@ public partial class Html {
             }
             c = el;
         } else {
-            c.SetDocumentFactory(factory, kind);
+            c = created;
+            if (factory != null) { c.SetDocumentFactory(factory, kind); }
             if (nativeKind != "") { Html.InitializeNative(wd, n, c, nativeKind, type); }
         }
         if (id != "" && !(c is Element)) { c.name = id; }

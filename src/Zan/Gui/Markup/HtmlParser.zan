@@ -4,15 +4,17 @@ using Zan.Json;
 using System.Text;
 namespace Zan.Gui.Markup;
 public class HtmlParser {
-    private static List<string> s_emptyList;
+    private static List<string>? s_emptyList;
     private static List<string> EmptyList() {
-        if (HtmlParser.s_emptyList == null) {
-            HtmlParser.s_emptyList = new List<string>();
+        List<string>? list = HtmlParser.s_emptyList;
+        if (list == null) {
+            list = new List<string>();
+            HtmlParser.s_emptyList = list;
         }
-        return HtmlParser.s_emptyList;
+        return list;
     }
     private static void AppendHeadNode(WDoc doc, string tag,
-                                       List<string> an, List<string> av, string text) {
+                                       List<string>? an, List<string>? av, string text) {
         WNode hn = new WNode();
         hn.tag = tag;
         hn.parent = 0 - 1;

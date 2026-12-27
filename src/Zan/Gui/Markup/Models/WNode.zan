@@ -5,9 +5,9 @@ using System;
 namespace Zan.Gui.Markup;
 
 public class WNode {
-    public string tag;
+    public string tag = "";
     public int parent;
-    public List<WAttr> attrs;
-    public List<WItem> items;
-    public string text;
+    public List<WAttr> attrs = new List<WAttr>();
+    public List<WItem> items = new List<WItem>();
+    public string text = "";
 }

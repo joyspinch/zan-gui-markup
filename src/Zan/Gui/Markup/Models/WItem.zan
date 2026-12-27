@@ -6,5 +6,5 @@ namespace Zan.Gui.Markup;
 
 public class WItem {
     public int kid;
-    public string text;
+    public string text = "";
 }

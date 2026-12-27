@@ -31,7 +31,7 @@ public class Nav {
         if (title == null) { title = ""; }
         GuiNavState state = GuiNavState.Current();
         if (state.routes == null) { state.routes = new List<NavRoute>(); }
-        NavRoute r = Nav.Find(name);
+        NavRoute? r = Nav.Find(name);
         if (r != null) {
             r.make = make;
             r.title = title;
@@ -47,20 +47,20 @@ public class Nav {
     }
 
     // 挂进入钩子（窗口打开 / 参数重放 / 出口页构建时回调）。
-    static void OnEnter(string name, NavEnterHandler h) {
-        NavRoute r = Nav.Find(name);
+    static void OnEnter(string name, NavEnterHandler? h) {
+        NavRoute? r = Nav.Find(name);
         if (r != null) { r.enter = h; }
     }
 
     // 挂离页拦截守卫（返回 false 阻止导航/关闭，适合未保存表单确认）。
-    static void BeforeLeave(string name, NavLeaveGuard guard) {
-        NavRoute r = Nav.Find(name);
+    static void BeforeLeave(string name, NavLeaveGuard? guard) {
+        NavRoute? r = Nav.Find(name);
         if (r != null) { r.beforeLeave = guard; }
     }
 
     // 挂路由并行数据加载器与数据到达回调（NavSlot 导航触发即后台预取）。
-    static void SetLoader(string name, NavLoaderFn loader, Action<Control, JsonValue> onData) {
-        NavRoute r = Nav.Find(name);
+    static void SetLoader(string name, NavLoaderFn? loader, Action<Control, JsonValue>? onData) {
+        NavRoute? r = Nav.Find(name);
         if (r == null) { return; }
         r.loader = loader;
         r.onData = onData;
@@ -74,13 +74,13 @@ public class Nav {
 
     // 配出口存活策略：false = 切走销毁、再进重建（重页面按需开）。
     static void SetKeepAlive(string name, bool on) {
-        NavRoute r = Nav.Find(name);
+        NavRoute? r = Nav.Find(name);
         if (r != null) { r.keepAlive = on; }
     }
 
 
     // 查路由（未登记返回 null）。
-    static NavRoute Find(string name) {
+    static NavRoute? Find(string name) {
         if (name == null) { return null; }
         List<NavRoute> routes = GuiNavState.Current().routes;
         if (routes == null) { return null; }
@@ -91,26 +91,26 @@ public class Nav {
     }
 
     // 打开路由（单例）：已开则激活 + 重放参数；未开则建副窗口。
-    static void Open(string name, App parent) {
+    static void Open(string name, App? parent) {
         Nav.OpenArgs(name, parent, null);
     }
 
     // 打开路由并携带参数（进入钩子收到）。
-    static void OpenArgs(string name, App parent, JsonValue args) {
+    static void OpenArgs(string name, App? parent, JsonValue? args) {
         if (name == null) { return; }
-        NavRoute r = Nav.Find(name);
+        NavRoute? r = Nav.Find(name);
         if (r == null || r.make == null) {
             Console.WriteLine("NAV: unknown route '" + name + "'");
             return;
         }
         Nav.Prune();
-        NavWindow w = Nav.FindOpen(name);
-        if (w != null) {
-            Nav.Activate(w);
-            w.Replay(args);
+        NavWindow? existing = Nav.FindOpen(name);
+        if (existing != null) {
+            Nav.Activate(existing);
+            existing.Replay(args);
             return;
         }
-        w = new NavWindow();
+        NavWindow w = new NavWindow();
         w.OpenFor(r, parent, args);
         GuiNavState state = GuiNavState.Current();
         if (state.openStack == null) { state.openStack = new List<NavWindow>(); }
@@ -118,12 +118,13 @@ public class Nav {
     }
 
     // 查某路由当前打开的窗口（后开者优先；未开返回 null）。
-    static NavWindow FindOpen(string name) {
+    static NavWindow? FindOpen(string name) {
         List<NavWindow> openStack = GuiNavState.Current().openStack;
         if (openStack == null) { return null; }
         for (int i = openStack.Count - 1; i >= 0; i = i - 1) {
             NavWindow w = openStack[i];
-            if (w.IsOpen() && w.rt != null && w.rt.name == name) { return w; }
+            NavRoute? wr = w.rt;
+            if (w.IsOpen() && wr != null && wr.name == name) { return w; }
         }
         return null;
     }
@@ -134,8 +135,12 @@ public class Nav {
         List<NavWindow> openStack = GuiNavState.Current().openStack;
         if (openStack == null || openStack.Count == 0) { return false; }
         NavWindow w = openStack[openStack.Count - 1];
-        if (w.rt != null && w.rt.beforeLeave != null && !w.rt.beforeLeave(w.rt.name, "")) {
-            return false;
+        NavRoute? wr = w.rt;
+        if (wr != null) {
+            NavLeaveGuard? guard = wr.beforeLeave;
+            if (guard != null && !guard(wr.name, "")) {
+                return false;
+            }
         }
         openStack.RemoveAt(openStack.Count - 1);
         w.Close();
@@ -161,7 +166,7 @@ public class Nav {
         if (state.embeds == null) { state.embeds = new List<NavEmbed>(); }
         List<NavEmbed> embeds = state.embeds;
         for (int i = embeds.Count - 1; i >= 0; i = i - 1) {
-            Tabs existing = embeds[i].tabs;
+            Tabs? existing = embeds[i].tabs;
             if (existing == null) { embeds.RemoveAt(i); }
             else if (existing == tabs) { return; }
         }
@@ -187,16 +192,16 @@ public class Nav {
         if (embeds == null || sender == null) { return; }
         for (int k = embeds.Count - 1; k >= 0; k = k - 1) {
             NavEmbed e = embeds[k];
-            Tabs tabBar = e.tabs;
+            Tabs? tabBar = e.tabs;
             if (tabBar == null) { embeds.RemoveAt(k); continue; }
             if (tabBar != sender) { continue; }
             int idx = tabBar.Active();
             if (idx < 0) { return; }
             for (int j = 0; j < e.names.Count; j = j + 1) {
                 if (j == idx) { continue; }
-                NavRoute rj = Nav.Find(e.names[j]);
+                NavRoute? rj = Nav.Find(e.names[j]);
                 if (rj == null || rj.keepAlive) { continue; }
-                Panel pj = tabBar.Page(j);
+                Panel? pj = tabBar.Page(j);
                 if (pj != null && pj.ChildCount() > 0) { pj.RemoveAll(); }
             }
             Nav.EnsureEmbedPage(e, idx);
@@ -210,9 +215,9 @@ public class Nav {
         if (name == null) { return; }
         name = name.Trim();
         if (name == "") { return; }
-        Tabs tabBar = e.tabs;
+        Tabs? tabBar = e.tabs;
         if (tabBar == null) { return; }
-        NavRoute r = Nav.Find(name);
+        NavRoute? r = Nav.Find(name);
         if (r == null) { return; }
         e.names.Add(name);
         tabBar.Add(r.title, false);
@@ -220,20 +225,23 @@ public class Nav {
 
     static void EnsureEmbedPage(NavEmbed e, int i) {
         if (i < 0 || i >= e.names.Count) { return; }
-        Tabs tabBar = e.tabs;
+        Tabs? tabBar = e.tabs;
         if (tabBar == null) { return; }
-        NavRoute r = Nav.Find(e.names[i]);
-        if (r == null || r.make == null) { return; }
-        Panel page = tabBar.Page(i);
+        NavRoute? r = Nav.Find(e.names[i]);
+        if (r == null) { return; }
+        NavPageFactory? make = r.make;
+        if (make == null) { return; }
+        Panel? page = tabBar.Page(i);
         if (page == null) { return; }
         if (page.ChildCount() > 0) {
             if (r.keepAlive) { return; }
             page.RemoveAll();
         }
-        Control ctl = r.make();
+        Control? ctl = make();
         if (ctl == null) { return; }
         page.Add(ctl);
-        if (r.enter != null) { r.enter(null, null); }
+        NavEnterHandler? enter = r.enter;
+        if (enter != null) { enter(null, null); }
     }
 
     static void Prune() {
@@ -246,8 +254,9 @@ public class Nav {
 
     static void Activate(NavWindow w) {
         if (w == null || !w.IsOpen()) { return; }
-        if (w.Host() != null) {
-            Zan.Gui.Backend.Platform.Window().SetForegroundWindow(w.Host().WindowHandle());
+        App? h = w.Host();
+        if (h != null) {
+            Zan.Gui.Backend.Platform.Window().SetForegroundWindow(h.WindowHandle());
         }
     }
 

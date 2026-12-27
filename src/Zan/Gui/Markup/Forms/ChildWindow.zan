@@ -6,15 +6,15 @@ using Zan.Gui.Animation;
 using Zan.Gui.Backend;
 namespace Zan.Gui.Markup.Forms;
 public partial class ChildWindow : ChildWindowBase {
-    internal AppLoopRegistration hostLayoutRegistration;
-    Control root;
-    AppModelHost binder;
+    internal AppLoopRegistration? hostLayoutRegistration;
+    Control? root;
+    AppModelHost? binder;
     bool open;
     bool destroyed;
     bool designAssembled;
-    string designCss;
+    string designCss = "";
     int idBase;
-    Action renderCb;
+    Action? renderCb;
     long lastRenderUs = 0;
     private byte cachedDefaultPending;
     ChildWindow() {
@@ -34,38 +34,45 @@ public partial class ChildWindow : ChildWindowBase {
     virtual bool ShowMinimize() { return true; }
     virtual bool ShowMaximize() { return true; }
     virtual int IdBase() { return this.idBase; }
-    App Host() { return host; }
-    void SetRender(Action a) { renderCb = a; }
+    App? Host() { return host; }
+    void SetRender(Action? a) { renderCb = a; }
     private ModelBinder Binder() {
-        if (binder == null) { binder = new ModelBinder(); }
-        return (ModelBinder)binder;
+        AppModelHost? b = binder;
+        if (b == null) {
+            ModelBinder created = new ModelBinder();
+            binder = created;
+            return created;
+        }
+        return (ModelBinder)b;
     }
-    public void SetRootView(Control tree) {
+    public void SetRootView(Control? tree) {
         root = tree;
-        if (host != null) {
-            host.SetRootControl(tree);
+        App? h = host;
+        if (h != null) {
+            h.SetRootControl(tree);
         }
     }
-    public void SetView(Control tree, object m) {
+    public void SetView(Control? tree, object? m) {
         root = tree;
         ModelBinder current = this.Binder();
         current.SetRoot(tree, m);
-        if (host != null) {
-            host.SetRootControl(tree);
+        App? h = host;
+        if (h != null) {
+            h.SetRootControl(tree);
             if (open && tree != null) {
-                host.RegisterModelHost(current);
+                h.RegisterModelHost(current);
                 current.Wire();
             }
         }
     }
-    public override Control View() { return root; }
+    public override Control? View() { return root; }
 
     // 业务初始化钩子：框架在设计稿装载后、宿主创建与声明式接线之前
     // 调用一次（时序同旧"先 Build 再 OpenHost"，Title()/IdBase() 能看到
     // 这里算出的状态）。在这里算绑定字段的初值、建 z-mount 要挂的
     // 复合控件；不装载、不 Find、不手工接线。
     protected virtual void OnCreate() { }
-    protected virtual object ViewModel() { return null; }
+    protected virtual object? ViewModel() { return null; }
     public virtual string DesignName() { return ""; }
     void Handle(string name, Action a) { this.Binder().Handle(name, a); }
     void HandleArg(string name, Action<string> a) { this.Binder().HandleArg(name, a); }
@@ -88,53 +95,55 @@ public partial class ChildWindow : ChildWindowBase {
     // 文案（ApplyTexts 模式）并刷新依赖语言的静态扇出字段；窗口
     // 标题由基类重取 Title() 处理，子类无需关心。
     override void OnLanguageChanged(string lang) { }
-    private bool PrepareHostWindow(App parent) {
+    private bool PrepareHostWindow(App? parent) {
         if (open) { this.Close(); }
         else if (host != null) { this.Teardown(); }
         destroyed = false;
         this.parentApp = parent;
         open = true;
         idBase = this.IdBase();
-        host = App.CreateChild(this.Title(), this.Width(), this.Height());
-        if (host == null) {
+        App? created = App.CreateChild(this.Title(), this.Width(), this.Height());
+        host = created;
+        if (created == null) {
             open = false;
             return false;
         }
-        host.SetRootControl(root);
-        host.SetReuseBackdropForeground(true);
+        created.SetRootControl(root);
+        created.SetReuseBackdropForeground(true);
         if (parent != null) {
             string parentSkin = parent.SkinName();
             if (parentSkin != "") {
-                host.ApplySkinName(parentSkin);
-                if (host.SkinName() == "") { host.UseSkin(parentSkin); }
+                created.ApplySkinName(parentSkin);
+                if (created.SkinName() == "") { created.UseSkin(parentSkin); }
             } else {
-                host.ApplySkin(parent.ThemeMenuIndex());
+                created.ApplySkin(parent.ThemeMenuIndex());
             }
-            if (host.SkinName() == "") { host.SetDark(parent.isDark); }
-            if (parent.Density() != host.Density()) { host.SetDensity(parent.Density()); }
+            if (created.SkinName() == "") { created.SetDark(parent.isDark); }
+            if (parent.Density() != created.Density()) { created.SetDensity(parent.Density()); }
             string parentCss = parent.AppCss();
-            if (parentCss != "") { host.UseAppCss(parentCss); }
+            if (parentCss != "") { created.UseAppCss(parentCss); }
         } else {
-            host.ApplySkinName(this.StandaloneSkin());
-            if (host.SkinName() == "") { host.ApplySkin(1); }
+            created.ApplySkinName(this.StandaloneSkin());
+            if (created.SkinName() == "") { created.ApplySkin(1); }
         }
-        host.SetChromeButtons(this.ShowTheme(), this.ShowPin(), this.ShowMinimize(),
-                              this.ShowMaximize());
+        created.SetChromeButtons(this.ShowTheme(), this.ShowPin(), this.ShowMinimize(),
+                                 this.ShowMaximize());
         if (parent != null) {
-            host.FollowCaptionTips(parent);
-            host.SetWindowOpacity(parent.WindowOpacity());
-            host.SetUserWallpaper(parent.UserWallpaperPath(),
-                                  parent.UserWallpaperOpacity());
-            if (parent.Backdrop != null && host.Backdrop != null) {
-                host.Backdrop.FollowParent(parent.Backdrop);
+            created.FollowCaptionTips(parent);
+            created.SetWindowOpacity(parent.WindowOpacity());
+            created.SetUserWallpaper(parent.UserWallpaperPath(),
+                                     parent.UserWallpaperOpacity());
+            if (parent.Backdrop != null && created.Backdrop != null) {
+                created.Backdrop.FollowParent(parent.Backdrop);
             }
         }
         return true;
     }
-    private void FinishHostWindow(App parent) {
+    private void FinishHostWindow(App? parent) {
         App? h = host;
         if (h == null) { return; }
-        if (root != null) { root.InheritApp(h); }
+        Control? curRoot = root;
+        if (curRoot != null) { curRoot.InheritApp(h); }
         this.EnsureHostLayoutRegistration();
         h.Show();
         h.RequestRedraw();
@@ -147,11 +156,11 @@ public partial class ChildWindow : ChildWindowBase {
     }
     // 纯代码构造的子窗口打开入口：不拉入 HTML/Markup 解析、ControlCatalog 与反射数据绑定，
     // 适合纯代码建树的子窗口（配合 SetRootView 使用），发布包可彻底裁剪声明式管线。
-    protected void OpenCodeHost(App parent) {
+    protected void OpenCodeHost(App? parent) {
         if (!this.PrepareHostWindow(parent)) { return; }
         this.FinishHostWindow(parent);
     }
-    private void OpenHostView(App parent, bool explicitHandlers) {
+    private void OpenHostView(App? parent, bool explicitHandlers) {
         if (!this.PrepareHostWindow(parent)) { return; }
         this.AssembleDoc(explicitHandlers);
         this.FinishHostWindow(parent);
@@ -162,29 +171,32 @@ public partial class ChildWindow : ChildWindowBase {
         destroyed = false;
         open = true;
         idBase = this.IdBase();
-        host = App.CreateChild(this.Title(), this.Width(), this.Height());
-        if (host == null) {
+        App? created = App.CreateChild(this.Title(), this.Width(), this.Height());
+        host = created;
+        if (created == null) {
             open = false;
             return;
         }
-        host.SetRootControl(root);
-        host.ApplySkinName(this.StandaloneSkin());
-        if (host.SkinName() == "") { host.ApplySkin(1); }
-        host.SetChromeButtons(this.ShowTheme(), this.ShowPin(), this.ShowMinimize(),
-                              this.ShowMaximize());
+        created.SetRootControl(root);
+        created.ApplySkinName(this.StandaloneSkin());
+        if (created.SkinName() == "") { created.ApplySkin(1); }
+        created.SetChromeButtons(this.ShowTheme(), this.ShowPin(), this.ShowMinimize(),
+                                 this.ShowMaximize());
         this.AssembleDoc(explicitHandlers);
-        if (root != null) { root.InheritApp(host); }
+        Control? curRoot = root;
+        if (curRoot != null) { curRoot.InheritApp(created); }
         this.EnsureHostLayoutRegistration();
-        AnimationTimeline.For(host);
-        host.Show();
-        host.RequestRedraw();
+        AnimationTimeline.For(created);
+        created.Show();
+        created.RequestRedraw();
     }
     virtual string StandaloneSkin() { return Skin.DefaultName(); }
-    void PumpStandaloneUntil(ChildWindowStop stop) { this.PumpStandaloneUntilMode(stop, true); }
-    void PumpStandaloneUntilKeepOpen(ChildWindowStop stop) { this.PumpStandaloneUntilMode(stop, false); }
-    void PumpStandaloneUntilMode(ChildWindowStop stop, bool closeWhenDone) {
+    void PumpStandaloneUntil(ChildWindowStop? stop) { this.PumpStandaloneUntilMode(stop, true); }
+    void PumpStandaloneUntilKeepOpen(ChildWindowStop? stop) { this.PumpStandaloneUntilMode(stop, false); }
+    void PumpStandaloneUntilMode(ChildWindowStop? stop, bool closeWhenDone) {
         while (this.IsOpen() && (stop == null || !stop())) {
-            if (host == null || !host.PumpSafe()) {
+            App? h = host;
+            if (h == null || !h.PumpSafe()) {
                 this.Close();
                 break;
             }
@@ -205,15 +217,17 @@ public partial class ChildWindow : ChildWindowBase {
     // 本帧该子窗的渲染耗时（微秒）。
     override long LastRenderUs() { return this.lastRenderUs; }
     internal void EnsureHostLayoutRegistration() {
-        if (host == null || !open) { return; }
-        if (root != null && binder != null) { host.RegisterModelHost(binder); }
-        if (hostLayoutRegistration != null && hostLayoutRegistration.active && hostLayoutRegistration.host == host) { return; }
-        AppLoopRegistration previous = hostLayoutRegistration;
+        App? h = host;
+        if (h == null || !open) { return; }
+        if (root != null && binder != null) { h.RegisterModelHost(binder); }
+        AppLoopRegistration? curReg = hostLayoutRegistration;
+        if (curReg != null && curReg.active && curReg.host == h) { return; }
+        AppLoopRegistration? previous = curReg;
         hostLayoutRegistration = null;
         if (previous != null) { previous.Invalidate(); }
-        hostLayoutRegistration = host.RegisterLoopParticipant(this, new ChildHostLayout(this));
+        hostLayoutRegistration = h.RegisterLoopParticipant(this, new ChildHostLayout(this));
     }
-    private bool ChildLayoutCurrent(App app, Control tree, AppLoopRegistration ticket,
+    private bool ChildLayoutCurrent(App app, Control? tree, AppLoopRegistration ticket,
             AppPreparationProof proof, int revision, int phase, long sequence, bool forInput) {
         Control? rc = app.rootControl;
         bool member = !forInput || tree == null || (rc != null && rc.ContainsInputControl(tree));
@@ -223,8 +237,8 @@ public partial class ChildWindow : ChildWindowBase {
     }
     internal bool SyncHostLayout(App app, bool forInput) {
         if (renderCb != null) { return true; }
-        AppLoopRegistration ticket = hostLayoutRegistration;
-        Control tree = root;
+        AppLoopRegistration? ticket = hostLayoutRegistration;
+        Control? tree = root;
         if (app == null || app != host || app.window == null || !open || destroyed || ticket == null || !app.LiveLoopRegistration(ticket)) { return false; }
         AppPreparationProof proof = new AppPreparationProof(ticket);
         int revision = app.hostLayoutRevision;
@@ -246,16 +260,17 @@ public partial class ChildWindow : ChildWindowBase {
             availW, app.ClientHeight() - app.ContentTop() - pad * 2);
         return ChildLayoutCurrent(app, tree, ticket, proof, revision, phase, sequence, forInput);
     }
-    private bool ContinueChildFrame(App app, Control tree, AppLoopRegistration ticket) {
+    private bool ContinueChildFrame(App app, Control? tree, AppLoopRegistration? ticket) {
         if (open && !destroyed && host == app && root == tree && renderCb == null
-            && hostLayoutRegistration == ticket && app.HostLayoutPrepared(ticket)) { return true; }
+            && ticket != null && hostLayoutRegistration == ticket && app.HostLayoutPrepared(ticket)) { return true; }
         app.AbortPreparationFrame();
         return false;
     }
     void RenderContent() {
         App? frameHost = host;
-        if (renderCb != null) {
-            try { renderCb(); }
+        Action? cb = renderCb;
+        if (cb != null) {
+            try { cb(); }
             catch (Exception error) {
                 if (frameHost != null) { frameHost.AbortPreparationFrame(); }
                 throw error;
@@ -270,8 +285,8 @@ public partial class ChildWindow : ChildWindowBase {
             Zan.Gui.Graphics.GuiRuntime.ReleaseWindow(frameHost.window.GetHandle());
             return;
         }
-        AppLoopRegistration ticket = hostLayoutRegistration;
-        Control tree = root;
+        AppLoopRegistration? ticket = hostLayoutRegistration;
+        Control? tree = root;
         bool painted = frameHost.SafeFrame(() => {
             if (!this.ContinueChildFrame(frameHost, tree, ticket)) { return; }
             if (frameHost.canvas != null) {
@@ -339,11 +354,11 @@ public partial class ChildWindow : ChildWindowBase {
         if (destroyed) { return; }
         destroyed = true;
         open = false;
-        AppLoopRegistration oldLayout = hostLayoutRegistration;
+        AppLoopRegistration? oldLayout = hostLayoutRegistration;
         hostLayoutRegistration = null;
         if (oldLayout != null) { oldLayout.Invalidate(); }
         renderCb = null;
-        AppModelHost oldBinder = binder;
+        AppModelHost? oldBinder = binder;
         binder = null;
         if (oldBinder != null) { oldBinder.Detach(); }
         App? oldHost = host;

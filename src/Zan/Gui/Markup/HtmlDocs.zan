@@ -11,7 +11,7 @@ public static class HtmlDocs {
     // 类名 ↔ 同目录同名 .html：内嵌 VFS 命中即用（发布态权威），退回
     // 工作目录裸名、磁盘 src 树（开发态）；大小写不敏感 basename 匹配，
     // 命中多份取大小写精确者，仍不唯一就列候选 fail-fast。
-    public static string Find(string cls) {
+    public static string? Find(string cls) {
         if (cls == null || cls == "") { return null; }
         List<string> names = new List<string>();
         List<string> emb = File.EmbeddedNames("");
@@ -58,21 +58,21 @@ public static class HtmlDocs {
         return null;
     }
 
-    public static string Read(string rel) {
+    public static string? Read(string rel) {
         if (rel == null || rel == "") { return null; }
-        string html = HtmlDocs.ReadText(rel);
+        string? html = HtmlDocs.ReadText(rel);
         if (html != null) { return html; }
         string bare = rel;
         int slash = bare.LastIndexOf("/");
         if (slash >= 0) { bare = bare.Substring(slash + 1); }
         html = HtmlDocs.ReadText(bare);
         if (html != null) { return html; }
-        string hit = HtmlDocs.FindInTree("src", bare, 0);
+        string? hit = HtmlDocs.FindInTree("src", bare, 0);
         if (hit == null) { hit = HtmlDocs.FindInTree("../src", bare, 0); }
         return hit;
     }
 
-    static string FindInTree(string dir, string target, int depth) {
+    static string? FindInTree(string dir, string target, int depth) {
         if (depth >= 16) { return null; }
         try {
             if (!Directory.Exists(dir)) { return null; }
@@ -88,7 +88,7 @@ public static class HtmlDocs {
             }
             List<string> subdirs = Directory.GetDirectories(dir);
             for (int i = 0; subdirs != null && i < subdirs.Count; i++) {
-                string hit = HtmlDocs.FindInTree(dir + "/" + subdirs[i], target, depth + 1);
+                string? hit = HtmlDocs.FindInTree(dir + "/" + subdirs[i], target, depth + 1);
                 if (hit != null) { return hit; }
             }
         } catch (Exception _ex) {
@@ -128,7 +128,7 @@ public static class HtmlDocs {
 
     private const long MaxDocBytes = 16777216L;
 
-    static string ReadText(string rel) {
+    static string? ReadText(string rel) {
         if (rel == null || rel == "") { return null; }
         try {
             if (File.Exists(rel)) {
