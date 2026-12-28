@@ -3,7 +3,7 @@ using Zan.Gui.Core;
 
 namespace Zan.Gui.Markup.Navigation;
 
-// 路由视图插槽节点（直接作为 Zan.Gui v2 Node 树子节点，自动切换当前激活的 NavWindow）。
+// 路由视图插槽节点（直接作为 Zan.Gui Node 树子节点，自动切换当前激活的 NavWindow）。
 public class NavSlot : Node {
     public NavWindow? Current = null;
 

@@ -6,7 +6,7 @@ using Zan.Gui.Markup;
 
 namespace Zan.Gui.Markup.Forms;
 
-// 声明式 HTML 顶层窗体壳（基于 Zan.Gui v2 Window + Node 树）。
+// 声明式 HTML 顶层窗体壳（基于 Zan.Gui Window + Node 树）。
 public class Form {
     public string Title = "Zan Form";
     public int Width = 960;

@@ -4,7 +4,7 @@ using Zan.Gui.Core;
 
 namespace Zan.Gui.Markup;
 
-// 已编译的 HTML 文档（持有 v2 Node 根节点、按 id/name 索引的节点字典与原始样式表）。
+// 已编译的 HTML 文档（持有 Node 根节点、按 id/name 索引的节点字典与原始样式表）。
 public class HtmlDoc {
     public Node Root;
     public Dictionary<string, Node> NodesById = new Dictionary<string, Node>();

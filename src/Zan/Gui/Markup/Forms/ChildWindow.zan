@@ -5,7 +5,7 @@ using Zan.Gui.Markup;
 
 namespace Zan.Gui.Markup.Forms;
 
-// 可嵌套/可路由的子视图基类（Zan.Gui v2 Node 树宿主）。
+// 可嵌套/可路由的子视图基类（Zan.Gui Node 树宿主）。
 public class ChildWindow {
     public string Title = "";
     public HtmlDoc? Doc = null;
