@@ -4,10 +4,32 @@ using Zan.Gui.Core;
 
 namespace Zan.Gui.Markup;
 
-// 已编译的 HTML 文档（持有 Node 根节点、按 id/name 索引的节点字典与原始样式表）。
+// 声明式数据绑定项（:text / bind / :visible / :disabled / :checked）。
+public class HtmlBinding {
+    public Node Target;
+    public string Prop = "";
+    public string Field = "";
+    public string RadioValue = "";
+    internal int FieldIdx = -1;
+    internal string FieldType = "";
+    internal bool Initialized = false;
+    internal string LastText = "";
+    internal bool LastBool = false;
+    internal int LastInt = 0;
+
+    public HtmlBinding(Node target, string prop, string field, string radioValue = "") {
+        this.Target = target;
+        this.Prop = prop;
+        this.Field = field;
+        this.RadioValue = radioValue;
+    }
+}
+
+// 已编译的 HTML 文档（持有 Node 根节点、按 id/name 索引的节点字典、数据绑定列表与原始样式表）。
 public class HtmlDoc {
     public Node Root;
     public Dictionary<string, Node> NodesById = new Dictionary<string, Node>();
+    public List<HtmlBinding> Bindings = new List<HtmlBinding>();
     public string Css = "";
     public string Title = "";
     public int WinWidth = 0;
@@ -48,7 +70,227 @@ public class HtmlDoc {
         if (n != null) { n.Checked = val; }
     }
 
+    /// 将 :text / bind / :visible / :disabled / :checked 绑定到目标对象字段，并挂接双向写回。
+    public void BindObject(object? target) {
+        if (target == null || this.Bindings.Count == 0) { return; }
+        TypeInfo ti = target.GetType();
+        for (int i = 0; i < this.Bindings.Count; i = i + 1) {
+            HtmlBinding b = this.Bindings[i];
+            int idx = ti.FindField(b.Field);
+            if (idx < 0) { continue; }
+            b.FieldIdx = idx;
+            b.FieldType = ti.GetFieldType(idx);
+            if (b.Prop == "bind") {
+                HtmlDoc.WireTwoWay(b, target);
+            }
+        }
+        this.SyncBindings(target);
+    }
+
+    private static void WireTwoWay(HtmlBinding b, object target) {
+        Node n = b.Target;
+        if (n.Kind == NodeKind.Checkbox || n.Kind == NodeKind.Switch) {
+            Action<bool>? prev = n.OnToggle;
+            n.OnToggle = (bool on) => {
+                HtmlDoc.WriteNodeToField(b, target);
+                if (prev != null) { prev(on); }
+            };
+        } else if (n.Kind == NodeKind.Select || n.Kind == NodeKind.RadioGroup || n.Kind == NodeKind.Segmented || n.Kind == NodeKind.Tabs) {
+            Action<int>? prev = n.OnSelect;
+            n.OnSelect = (int sel) => {
+                HtmlDoc.WriteNodeToField(b, target);
+                if (prev != null) { prev(sel); }
+            };
+        } else {
+            Action<string>? prev = n.OnChange;
+            n.OnChange = (string val) => {
+                HtmlDoc.WriteNodeToField(b, target);
+                if (prev != null) { prev(val); }
+            };
+        }
+    }
+
+    private static string ReadFieldAsString(object target, HtmlBinding b) {
+        if (b.FieldType == "string" || b.FieldType == "string?") {
+            string? s = target.GetFieldStringAt(b.FieldIdx);
+            return s != null ? s : "";
+        }
+        if (b.FieldType == "int") { return Convert.ToString(target.GetFieldIntAt(b.FieldIdx)); }
+        if (b.FieldType == "long") { return Convert.ToString(target.GetFieldLongAt(b.FieldIdx)); }
+        if (b.FieldType == "double") { return Convert.ToString(target.GetFieldDoubleAt(b.FieldIdx)); }
+        if (b.FieldType == "bool") { return target.GetFieldBoolAt(b.FieldIdx) ? "true" : "false"; }
+        return "";
+    }
+
+    private static void WriteNodeToField(HtmlBinding b, object target) {
+        if (b.FieldIdx < 0) { return; }
+        Node n = b.Target;
+        if (b.RadioValue != "") {
+            if (n.Checked) {
+                if (b.FieldType == "int") {
+                    int iv = 0;
+                    try { iv = Convert.ToInt32(b.RadioValue); } catch (Exception) { }
+                    target.SetFieldIntAt(b.FieldIdx, iv);
+                    b.LastInt = iv;
+                } else if (b.FieldType == "string" || b.FieldType == "string?") {
+                    target.SetFieldStringAt(b.FieldIdx, b.RadioValue);
+                    b.LastText = b.RadioValue;
+                }
+            }
+            b.LastBool = n.Checked;
+            return;
+        }
+        if (n.Kind == NodeKind.Checkbox || n.Kind == NodeKind.Switch) {
+            if (b.FieldType == "bool") { target.SetFieldBoolAt(b.FieldIdx, n.Checked); }
+            b.LastBool = n.Checked;
+        } else if (n.Kind == NodeKind.Select || n.Kind == NodeKind.RadioGroup || n.Kind == NodeKind.Segmented || n.Kind == NodeKind.Tabs) {
+            if (b.FieldType == "int") {
+                target.SetFieldIntAt(b.FieldIdx, n.SelectedIndex);
+                b.LastInt = n.SelectedIndex;
+            } else if (b.FieldType == "string" || b.FieldType == "string?") {
+                string txt = (n.SelectedIndex >= 0 && n.SelectedIndex < n.Items.Count) ? n.Items[n.SelectedIndex] : "";
+                target.SetFieldStringAt(b.FieldIdx, txt);
+                b.LastText = txt;
+            }
+        } else {
+            string t = n.Text != null ? n.Text : "";
+            if (b.FieldType == "string" || b.FieldType == "string?") {
+                target.SetFieldStringAt(b.FieldIdx, t);
+            } else if (b.FieldType == "int") {
+                try { target.SetFieldIntAt(b.FieldIdx, Convert.ToInt32(t.Trim())); } catch (Exception) { }
+            } else if (b.FieldType == "double") {
+                try { target.SetFieldDoubleAt(b.FieldIdx, Convert.ToDouble(t.Trim())); } catch (Exception) { }
+            }
+            b.LastText = t;
+        }
+    }
+
+    /// 增量双向同步：模型改动推向控件，控件改动回写模型。
+    public void SyncBindings(object? target) {
+        if (target == null || this.Bindings.Count == 0) { return; }
+        for (int i = 0; i < this.Bindings.Count; i = i + 1) {
+            HtmlBinding b = this.Bindings[i];
+            if (b.FieldIdx < 0) { continue; }
+            Node n = b.Target;
+            if (b.Prop == "text") {
+                string v = HtmlDoc.ReadFieldAsString(target, b);
+                if (!b.Initialized || v != b.LastText) {
+                    n.Text = v;
+                    b.LastText = v;
+                    b.Initialized = true;
+                }
+            } else if (b.Prop == "visible") {
+                bool v = b.FieldType == "bool" && target.GetFieldBoolAt(b.FieldIdx);
+                if (!b.Initialized || v != b.LastBool) {
+                    n.Visible = v;
+                    b.LastBool = v;
+                    b.Initialized = true;
+                }
+            } else if (b.Prop == "disabled") {
+                bool v = b.FieldType == "bool" && target.GetFieldBoolAt(b.FieldIdx);
+                if (!b.Initialized || v != b.LastBool) {
+                    n.Disabled = v;
+                    b.LastBool = v;
+                    b.Initialized = true;
+                }
+            } else if (b.Prop == "checked") {
+                bool v = b.FieldType == "bool" && target.GetFieldBoolAt(b.FieldIdx);
+                if (!b.Initialized || v != b.LastBool) {
+                    n.Checked = v;
+                    b.LastBool = v;
+                    b.Initialized = true;
+                }
+            } else if (b.Prop == "bind") {
+                HtmlDoc.SyncTwoWay(b, target);
+            }
+        }
+    }
+
+    private static void SyncTwoWay(HtmlBinding b, object target) {
+        Node n = b.Target;
+        if (b.RadioValue != "") {
+            string curModel = HtmlDoc.ReadFieldAsString(target, b);
+            bool modelChecked = curModel == b.RadioValue;
+            if (!b.Initialized) {
+                n.Checked = modelChecked;
+                b.LastBool = modelChecked;
+                b.LastText = curModel;
+                b.Initialized = true;
+            } else if (n.Checked != b.LastBool) {
+                HtmlDoc.WriteNodeToField(b, target);
+                b.LastText = HtmlDoc.ReadFieldAsString(target, b);
+            } else if (curModel != b.LastText) {
+                n.Checked = modelChecked;
+                b.LastBool = modelChecked;
+                b.LastText = curModel;
+            }
+            return;
+        }
+        if (n.Kind == NodeKind.Checkbox || n.Kind == NodeKind.Switch) {
+            bool mv = b.FieldType == "bool" && target.GetFieldBoolAt(b.FieldIdx);
+            if (!b.Initialized) {
+                n.Checked = mv;
+                b.LastBool = mv;
+                b.Initialized = true;
+            } else if (n.Checked != b.LastBool) {
+                HtmlDoc.WriteNodeToField(b, target);
+            } else if (mv != b.LastBool) {
+                n.Checked = mv;
+                b.LastBool = mv;
+            }
+        } else if (n.Kind == NodeKind.Select || n.Kind == NodeKind.RadioGroup || n.Kind == NodeKind.Segmented || n.Kind == NodeKind.Tabs) {
+            if (b.FieldType == "int") {
+                int mv = target.GetFieldIntAt(b.FieldIdx);
+                if (!b.Initialized) {
+                    if (mv >= 0 && mv < n.Items.Count) { n.SelectedIndex = mv; }
+                    b.LastInt = n.SelectedIndex;
+                    b.Initialized = true;
+                } else if (n.SelectedIndex != b.LastInt) {
+                    HtmlDoc.WriteNodeToField(b, target);
+                } else if (mv != b.LastInt) {
+                    n.SelectedIndex = mv;
+                    b.LastInt = mv;
+                }
+            } else {
+                string mv = HtmlDoc.ReadFieldAsString(target, b);
+                string curTxt = (n.SelectedIndex >= 0 && n.SelectedIndex < n.Items.Count) ? n.Items[n.SelectedIndex] : "";
+                if (!b.Initialized) {
+                    if (mv != "") {
+                        for (int k = 0; k < n.Items.Count; k = k + 1) {
+                            if (n.Items[k] == mv) { n.SelectedIndex = k; break; }
+                        }
+                    } else if (curTxt != "" && (b.FieldType == "string" || b.FieldType == "string?")) {
+                        target.SetFieldStringAt(b.FieldIdx, curTxt);
+                    }
+                    b.LastText = (n.SelectedIndex >= 0 && n.SelectedIndex < n.Items.Count) ? n.Items[n.SelectedIndex] : "";
+                    b.Initialized = true;
+                } else if (curTxt != b.LastText) {
+                    HtmlDoc.WriteNodeToField(b, target);
+                } else if (mv != b.LastText) {
+                    for (int k = 0; k < n.Items.Count; k = k + 1) {
+                        if (n.Items[k] == mv) { n.SelectedIndex = k; break; }
+                    }
+                    b.LastText = mv;
+                }
+            }
+        } else {
+            string mv = HtmlDoc.ReadFieldAsString(target, b);
+            string nt = n.Text != null ? n.Text : "";
+            if (!b.Initialized) {
+                if (mv != "") { n.Text = mv; b.LastText = mv; }
+                else { b.LastText = nt; if (nt != "" && (b.FieldType == "string" || b.FieldType == "string?")) { target.SetFieldStringAt(b.FieldIdx, nt); } }
+                b.Initialized = true;
+            } else if (nt != b.LastText) {
+                HtmlDoc.WriteNodeToField(b, target);
+            } else if (mv != b.LastText) {
+                n.Text = mv;
+                b.LastText = mv;
+            }
+        }
+    }
+
     public void DisposeBindings() {
+        this.Bindings.Clear();
         HtmlDoc.ClearNodeBindings(this.Root);
     }
 

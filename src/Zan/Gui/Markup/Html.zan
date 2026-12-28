@@ -73,6 +73,8 @@ public class Html {
             if (id == "") { id = Html.Attr(wn, "name"); }
             if (id != "") { node.Id = id; doc.NodesById[id] = node; }
 
+            Html.CollectBindings(doc, node, wn, tag);
+
             if (wn.parent >= 0 && wn.parent < built.Count && built[wn.parent] != null) {
                 Node? parentNode = built[wn.parent];
                 if (parentNode != null) { parentNode.Add(node); }
@@ -376,5 +378,21 @@ public class Html {
         if (submitKey != "" && handlers.Submits.ContainsKey(submitKey)) {
             node.OnSubmit = handlers.Submits[submitKey];
         }
+    }
+
+    private static void CollectBindings(HtmlDoc doc, Node node, WNode wn, string tag) {
+        string textBind = Html.Attr(wn, ":text");
+        if (textBind != "") { doc.Bindings.Add(new HtmlBinding(node, "text", textBind)); }
+        string twoWay = Html.Attr(wn, "bind");
+        if (twoWay != "") {
+            string rv = (tag == "input" && Html.Attr(wn, "type").ToLower() == "radio") ? Html.Attr(wn, "value") : "";
+            doc.Bindings.Add(new HtmlBinding(node, "bind", twoWay, rv));
+        }
+        string visBind = Html.Attr(wn, ":visible");
+        if (visBind != "") { doc.Bindings.Add(new HtmlBinding(node, "visible", visBind)); }
+        string disBind = Html.Attr(wn, ":disabled");
+        if (disBind != "") { doc.Bindings.Add(new HtmlBinding(node, "disabled", disBind)); }
+        string chkBind = Html.Attr(wn, ":checked");
+        if (chkBind != "") { doc.Bindings.Add(new HtmlBinding(node, "checked", chkBind)); }
     }
 }
