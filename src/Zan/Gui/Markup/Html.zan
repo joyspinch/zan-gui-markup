@@ -314,7 +314,7 @@ public class Html {
                 node.Gap = 16;
             } else if (t == "primary" && node.Kind == NodeKind.Button) {
                 node.Kind = NodeKind.PrimaryButton;
-            } else if (t == "danger") {
+            } else if (t == "danger" || t == "error") {
                 node.Variant = "danger";
             } else if (t == "text" && node.Kind == NodeKind.Button) {
                 node.Variant = "ghost";
