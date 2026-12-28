@@ -1,14 +1,60 @@
 using System;
-using Zan.Gui;
+using System.Collections.Generic;
+using Zan.Gui.Core;
+
 namespace Zan.Gui.Markup;
+
+// 已编译的 HTML 文档（持有 v2 Node 根节点、按 id/name 索引的节点字典与原始样式表）。
 public class HtmlDoc {
-    Control? root;
-    string css = "";
-    int gen;  // style 属性合成类的计数器（zgen-N）
-    string sizeClass = "";
-    Control? Get(string id) {
-        Control? r = root;
-        if (r == null || id == null || id == "") { return null; }
-        return r.Find(id);
+    public Node Root;
+    public Dictionary<string, Node> NodesById = new Dictionary<string, Node>();
+    public string Css = "";
+    public string Title = "";
+
+    public HtmlDoc(Node root) {
+        this.Root = root;
+    }
+
+    public Node? ById(string id) {
+        if (id != null && this.NodesById.ContainsKey(id)) {
+            return this.NodesById[id];
+        }
+        return null;
+    }
+
+    public string GetText(string id) {
+        Node? n = this.ById(id);
+        return n != null ? n.Text : "";
+    }
+
+    public void SetText(string id, string text) {
+        Node? n = this.ById(id);
+        if (n != null) { n.Text = text != null ? text : ""; }
+    }
+
+    public bool GetChecked(string id) {
+        Node? n = this.ById(id);
+        return n != null && n.Checked;
+    }
+
+    public void SetChecked(string id, bool val) {
+        Node? n = this.ById(id);
+        if (n != null) { n.Checked = val; }
+    }
+
+    public void DisposeBindings() {
+        HtmlDoc.ClearNodeBindings(this.Root);
+    }
+
+    private static void ClearNodeBindings(Node n) {
+        n.OnClick = null;
+        n.OnChange = null;
+        n.OnToggle = null;
+        n.OnSubmit = null;
+        n.OnSelect = null;
+        n.OnReorder = null;
+        for (int i = 0; i < n.Children.Count; i = i + 1) {
+            HtmlDoc.ClearNodeBindings(n.Children[i]);
+        }
     }
 }

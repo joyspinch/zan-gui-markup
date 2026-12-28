@@ -1,7 +1,7 @@
 name = "Zan.Gui.Markup"
 namespace_root = "Zan.Gui.Markup"
-version = "1.0.0"
-description = "Declarative HTML/CSS document parser, Form shell, and Navigation router for Zan.Gui"
+version = "2.0.0"
+description = "Declarative HTML/CSS document parser, Form shell, and Navigation router for Zan.Gui 2.0"
 author = "Zan Team"
 license = "LicenseRef-Zan-MIT-Custom"
 generator = "zan-gui-aot"
@@ -9,5 +9,5 @@ capabilities = ["Clipboard", "File", "Native", "Process"]
 
 [dependencies]
 Zan.Formats = { version = "^1.0.0", source = "github:joyspinch/zan-formats#main" }
-Zan.Gui = { version = "^1.0.0", source = "github:joyspinch/zan-gui#main" }
+Zan.Gui = { version = "^2.0.0", source = "github:joyspinch/zan-gui#main" }
 Zan.Json = { version = "^1.0.0", source = "github:joyspinch/zan-json#main" }

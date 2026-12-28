@@ -1,90 +1,34 @@
 using System;
-using Zan.Json;
-using Zan.Gui;
-using Zan.Gui.Markup.Forms;
 using System.Threading;
-using System.Collections.Generic;
-using Zan.Gui.Backend;
-using Zan.Gui.Widget;
+using Zan.Json;
+using Zan.Gui.Markup.Forms;
+
 namespace Zan.Gui.Markup.Navigation;
 
-// Nav 打开的副窗口：把路由的标题/尺寸钉到 ChildWindow 的虚约定上，
-// 页面树来自路由工厂，参数经 OnEnter 回注。
-public class NavWindow : ChildWindow {
-    NavRoute? rt;
-    int w;
-    int h;
-    int idBase;
-
-    // 构造：缺省尺寸 560x560（路由可用 SetWindowSize 覆盖）。
-    NavWindow() {
-        rt = null;
-        w = 560;
-        h = 560;
-        idBase = WidgetId.Block(1000);
-    }
-
-    override string Title() {
-        NavRoute? cur = rt;
-        if (cur != null && cur.title != null) { return cur.title; }
-        return "Zan";
-    }
-
-    override int Width() { return w; }
-
-    override int Height() { return h; }
-
-    // 每个窗口一枚固定的 WidgetId 基线（主窗口不回卷进程级计数，
-    // 子窗口不钉基线则按钮 hover/press 每帧错位）。
-    override int IdBase() { return idBase; }
-
-    // 用路由的工厂建树、挂根并按父窗口的皮肤/不透明度约定打开。
-    // 打开后回调一次 OnEnter。
-    void OpenFor(NavRoute r, App? parent, JsonValue? args) {
-        if (r == null) { return; }
-        NavPageFactory? make = r.make;
-        if (make == null) { return; }
-        rt = r;
-        if (r.winW > 0) { w = r.winW; }
-        if (r.winH > 0) { h = r.winH; }
-        idBase = Nav.NextIdBase();
-        Control tree = make();
-        this.SetView(tree, null);
-        this.OpenPreparedHost(parent);
-        NavEnterHandler? enter = r.enter;
-        if (this.IsOpen() && enter != null) { enter(this, args); }
-    }
-
-    // 已开窗口被再次 Open：只重放参数（原版对已开网页标签重新
-    // Navigate 的语义），不重建树。
-    void Replay(JsonValue? args) {
-        NavRoute? cur = rt;
-        if (cur != null) {
-            NavEnterHandler? enter = cur.enter;
-            if (enter != null) { enter(this, args); }
-        }
-    }
-}
-
-// 导航进入处理器：路由打开 NavWindow 后回注参数。
 public delegate void NavEnterHandler(NavWindow? win, JsonValue? args);
-
-// 离页守卫：返回 true 放行导航，返回 false 拦截（如未保存表单确认）。
 public delegate bool NavLeaveGuard(string fromRoute, string toRoute);
-
-// 路由异步数据加载器：导航触发即并行执行，配合取消令牌避免切页后陈旧回填。
 public delegate JsonValue NavLoaderFn(JsonValue? args, CancellationToken token);
 
-internal class GuiNavState {
-    internal List<NavRoute> routes = new List<NavRoute>();
-    internal List<NavWindow> openStack = new List<NavWindow>();
-    internal List<NavEmbed> embeds = new List<NavEmbed>();
+// 路由页面基类（继承 ChildWindow，支持路由参数、进入/离开生命周期与异步数据加载回调）。
+public class NavWindow : ChildWindow {
+    public string RoutePath = "";
+    public JsonValue? RouteArgs = null;
+    public JsonValue? LoadedData = null;
 
-    internal static GuiNavState Current() {
-        object? existing = GuiHostState.NavState();
-        if (existing != null) { return (GuiNavState)existing; }
-        GuiNavState created = new GuiNavState();
-        GuiHostState.SetNavState(created);
-        return created;
+    public virtual void OnEnter(JsonValue? args) {
+        this.RouteArgs = args;
+        this.OnMount();
+    }
+
+    public virtual bool CanLeave(string toRoute) {
+        return true;
+    }
+
+    public virtual void OnLeave() {
+        this.OnUnmount();
+    }
+
+    public virtual void OnLoaded(JsonValue? data) {
+        this.LoadedData = data;
     }
 }

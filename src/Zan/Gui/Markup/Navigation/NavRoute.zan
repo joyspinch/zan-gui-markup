@@ -1,22 +1,20 @@
 using System;
-using System.Collections.Generic;
-using Zan.Gui;
-using Zan.Gui.Backend;
-using Zan.Gui.Widget;
+using Zan.Json;
+
 namespace Zan.Gui.Markup.Navigation;
 
-// 一条路由：名字（键）+ 标题（窗口/标签文案）+ 页面工厂 + 进入钩子。
+// 单条导航路由定义（路径、标题、工厂函数、离开守卫与数据加载器）。
 public class NavRoute {
-    public string name = "";
-    public string title = "";
-    public NavPageFactory? make;
-    public NavEnterHandler? enter;
-    public NavLeaveGuard? beforeLeave;
-    public NavLoaderFn? loader;
-    public Action<Control, JsonValue>? onData;
-    // Embed 出口的存活策略：true（默认）切走保留，false 切走销毁。
-    public bool keepAlive;
-    // 窗口尺寸（逻辑像素；<=0 用 NavWindow 的 560 缺省）。
-    public int winW;
-    public int winH;
+    public string Path = "";
+    public string Title = "";
+    public Func<NavWindow> Factory;
+    public NavEnterHandler? OnEnter = null;
+    public NavLeaveGuard? LeaveGuard = null;
+    public NavLoaderFn? Loader = null;
+
+    public NavRoute(string path, string title, Func<NavWindow> factory) {
+        this.Path = path != null ? path : "";
+        this.Title = title != null ? title : "";
+        this.Factory = factory;
+    }
 }

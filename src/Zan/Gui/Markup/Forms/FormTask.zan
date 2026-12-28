@@ -1,43 +1,21 @@
-using Zan.Gui.Markup;
-using Zan.Gui;
 using System;
+using System.Threading;
+
 namespace Zan.Gui.Markup.Forms;
 
+// 窗体异步后台任务句柄（支持协作取消与状态追踪）。
 public class FormTask {
-    public int periodMs;
-    public int dueMs;
-    public Action? work;
-    public bool redraw;
-    FormTask(int ms, Action? a) {
-        this.InitTask(ms, a, true);
+    public CancellationTokenSource Cts = new CancellationTokenSource();
+    public bool Completed = false;
+    public string Error = "";
+    private bool cancelled = false;
+
+    public void Cancel() {
+        this.cancelled = true;
+        this.Cts.Cancel();
     }
-    FormTask(int ms, Action? a, bool redrawFrame) {
-        this.InitTask(ms, a, redrawFrame);
-    }
-    void InitTask(int ms, Action? a, bool redrawFrame) {
-        periodMs = ms;
-        if (periodMs < 1) { periodMs = 1; }
-        work = a;
-        dueMs = 0;
-        redraw = redrawFrame;
-    }
-    int Period() { return periodMs; }
-    int Due() { return dueMs; }
-    bool Redraws() { return redraw; }
-    void Schedule(int atMs) { dueMs = atMs; }
-    // 相位锁定的下一次到期：从上次到期点按周期推进（不是从触发时刻），每次触发的迟到
-    // （毫秒取整等待 + 循环延迟）不再累积成漂移；落后整周期以上（卡顿/休眠）时跳到 now 之后的
-    // 下一个相位点，只补发这一次，不连发追赶。
-    int NextDue(int now) {
-        int next = dueMs + periodMs;
-        if (next <= now) {
-            int behind = now - next;
-            next = next + (behind / periodMs + 1) * periodMs;
-        }
-        return next;
-    }
-    void Fire() {
-        Action? w = work;
-        if (w != null) { w(); }
+
+    public bool IsCancelled() {
+        return this.cancelled;
     }
 }

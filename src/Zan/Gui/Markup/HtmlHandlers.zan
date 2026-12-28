@@ -1,34 +1,47 @@
 using System;
 using System.Collections.Generic;
-using Zan.Gui;
+using Zan.Gui.Core;
+
 namespace Zan.Gui.Markup;
+
+// HTML 声明式事件处理器映射表（onclick / onchange / onsubmit / ontoggle / onselect）。
 public class HtmlHandlers {
-    Dict<string, Action>? map;
-    Dict<string, Action<string>>? argMap;
-    void Add(string name, Action a) {
-        if (name == null || name == "") { return; }
-        Dict<string, Action>? m = this.map;
-        if (m == null) { m = new Dict<string, Action>(); this.map = m; }
-        m[name] = a;
+    public Dictionary<string, Action> Clicks = new Dictionary<string, Action>();
+    public Dictionary<string, Action<string>> Changes = new Dictionary<string, Action<string>>();
+    public Dictionary<string, Action<bool>> Toggles = new Dictionary<string, Action<bool>>();
+    public Dictionary<string, Action> Submits = new Dictionary<string, Action>();
+    public Dictionary<string, Action<int>> Selects = new Dictionary<string, Action<int>>();
+
+    public HtmlHandlers OnClick(string name, Action handler) {
+        if (name != null && name != "") { this.Clicks[name] = handler; }
+        return this;
     }
-    void AddArg(string name, Action<string> a) {
-        if (name == null || name == "") { return; }
-        Dict<string, Action<string>>? m = this.argMap;
-        if (m == null) { m = new Dict<string, Action<string>>(); this.argMap = m; }
-        m[name] = a;
+
+    public HtmlHandlers OnChange(string name, Action<string> handler) {
+        if (name != null && name != "") { this.Changes[name] = handler; }
+        return this;
     }
-    Action? Find(string name) {
-        Dict<string, Action>? m = this.map;
-        if (m == null || name == null || name == "") { return null; }
-        Action a;
-        if (m.TryGetValue(name, out a)) { return a; }
-        return null;
+
+    public HtmlHandlers OnToggle(string name, Action<bool> handler) {
+        if (name != null && name != "") { this.Toggles[name] = handler; }
+        return this;
     }
-    Action<string>? FindArg(string name) {
-        Dict<string, Action<string>>? m = this.argMap;
-        if (m == null || name == null || name == "") { return null; }
-        Action<string> a;
-        if (m.TryGetValue(name, out a)) { return a; }
-        return null;
+
+    public HtmlHandlers OnSubmit(string name, Action handler) {
+        if (name != null && name != "") { this.Submits[name] = handler; }
+        return this;
+    }
+
+    public HtmlHandlers OnSelect(string name, Action<int> handler) {
+        if (name != null && name != "") { this.Selects[name] = handler; }
+        return this;
+    }
+
+    public void Clear() {
+        this.Clicks.Clear();
+        this.Changes.Clear();
+        this.Toggles.Clear();
+        this.Submits.Clear();
+        this.Selects.Clear();
     }
 }

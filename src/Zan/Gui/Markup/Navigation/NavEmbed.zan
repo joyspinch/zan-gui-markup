@@ -1,11 +1,29 @@
 using System;
-using System.Collections.Generic;
-using Zan.Gui;
-using Zan.Gui.Backend;
-using Zan.Gui.Widget;
+using Zan.Gui.Core;
+
 namespace Zan.Gui.Markup.Navigation;
 
+// 路由嵌入容器封装（将 NavWindow 的 RootNode 挂载进父级 Node）。
 public class NavEmbed {
-    public weak Tabs? tabs;
-    public List<string> names = new List<string>();
+    public Node Host;
+    public NavWindow? ActiveWindow = null;
+
+    public NavEmbed(Node host) {
+        this.Host = host;
+    }
+
+    public void Mount(NavWindow? win) {
+        if (this.ActiveWindow != null) {
+            this.ActiveWindow.OnLeave();
+        }
+        this.Host.Children.Clear();
+        this.ActiveWindow = win;
+        if (win != null) {
+            this.Host.Add(win.RootNode);
+        }
+    }
+
+    public void Clear() {
+        this.Mount(null);
+    }
 }
