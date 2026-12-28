@@ -71,7 +71,7 @@ public class Html {
             string id = Html.Attr(wn, "id");
             if (id == "") { id = Html.Attr(wn, "data-id"); }
             if (id == "") { id = Html.Attr(wn, "name"); }
-            if (id != "") { doc.NodesById[id] = node; }
+            if (id != "") { node.Id = id; doc.NodesById[id] = node; }
 
             if (wn.parent >= 0 && wn.parent < built.Count && built[wn.parent] != null) {
                 Node? parentNode = built[wn.parent];
