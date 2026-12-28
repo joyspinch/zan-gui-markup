@@ -383,6 +383,8 @@ public class Html {
     }
 
     private static void CollectBindings(HtmlDoc doc, Node node, WNode wn, string tag) {
+        string optBind = Html.Attr(wn, ":options");
+        if (optBind != "") { doc.Bindings.Add(new HtmlBinding(node, "options", optBind)); }
         string textBind = Html.Attr(wn, ":text");
         if (textBind != "") { doc.Bindings.Add(new HtmlBinding(node, "text", textBind)); }
         string twoWay = Html.Attr(wn, "bind");

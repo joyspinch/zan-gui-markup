@@ -200,6 +200,23 @@ public class HtmlDoc {
                     b.LastBool = v;
                     b.Initialized = true;
                 }
+            } else if (b.Prop == "options") {
+                object? raw = target.GetFieldObjectAt(b.FieldIdx);
+                if (raw is List<string> src) {
+                    bool diff = !b.Initialized || src.Count != n.Items.Count;
+                    if (!diff) {
+                        for (int k = 0; k < src.Count; k = k + 1) {
+                            if (n.Items[k] != src[k]) { diff = true; break; }
+                        }
+                    }
+                    if (diff) {
+                        n.Items.Clear();
+                        for (int k = 0; k < src.Count; k = k + 1) { n.Items.Add(src[k]); }
+                        if (n.SelectedIndex < 0 && n.Items.Count > 0) { n.SelectedIndex = 0; }
+                        if (n.SelectedIndex >= n.Items.Count) { n.SelectedIndex = n.Items.Count > 0 ? 0 : -1; }
+                        b.Initialized = true;
+                    }
+                }
             } else if (b.Prop == "bind") {
                 HtmlDoc.SyncTwoWay(b, target);
             }
