@@ -316,6 +316,8 @@ public class Html {
                 node.Gap = 16;
             } else if (t == "primary" && node.Kind == NodeKind.Button) {
                 node.Kind = NodeKind.PrimaryButton;
+            } else if (t == "secondary" && node.Kind == NodeKind.Button) {
+                node.Variant = "secondary";
             } else if (t == "danger" || t == "error") {
                 node.Variant = "danger";
             } else if (t == "text" && node.Kind == NodeKind.Button) {
@@ -385,7 +387,11 @@ public class Html {
         if (textBind != "") { doc.Bindings.Add(new HtmlBinding(node, "text", textBind)); }
         string twoWay = Html.Attr(wn, "bind");
         if (twoWay != "") {
-            string rv = (tag == "input" && Html.Attr(wn, "type").ToLower() == "radio") ? Html.Attr(wn, "value") : "";
+            string rv = "";
+            if (tag == "input" && Html.Attr(wn, "type").ToLower() == "radio") {
+                rv = Html.Attr(wn, "value");
+                if (rv == "") { rv = Html.Attr(wn, "option"); }
+            }
             doc.Bindings.Add(new HtmlBinding(node, "bind", twoWay, rv));
         }
         string visBind = Html.Attr(wn, ":visible");
