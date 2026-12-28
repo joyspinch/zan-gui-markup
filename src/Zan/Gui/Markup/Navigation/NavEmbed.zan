@@ -13,8 +13,9 @@ public class NavEmbed {
     }
 
     public void Mount(NavWindow? win) {
-        if (this.ActiveWindow != null) {
-            this.ActiveWindow.OnLeave();
+        NavWindow? prev = this.ActiveWindow;
+        if (prev != null) {
+            prev.OnLeave();
         }
         this.Host.Children.Clear();
         this.ActiveWindow = win;

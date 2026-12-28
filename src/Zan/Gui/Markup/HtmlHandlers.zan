@@ -37,6 +37,17 @@ public class HtmlHandlers {
         return this;
     }
 
+    /// 通用无参事件注册：同时绑定 Click/Submit/Change/Toggle/Select，方便声明式模板统一使用。
+    public HtmlHandlers On(string name, Action handler) {
+        if (name == null || name == "") { return this; }
+        this.Clicks[name] = handler;
+        this.Submits[name] = handler;
+        this.Changes[name] = (string _) => { handler(); };
+        this.Toggles[name] = (bool _) => { handler(); };
+        this.Selects[name] = (int _) => { handler(); };
+        return this;
+    }
+
     public void Clear() {
         this.Clicks.Clear();
         this.Changes.Clear();
