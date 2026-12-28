@@ -10,6 +10,8 @@ public class HtmlDoc {
     public Dictionary<string, Node> NodesById = new Dictionary<string, Node>();
     public string Css = "";
     public string Title = "";
+    public int WinWidth = 0;
+    public int WinHeight = 0;
 
     public HtmlDoc(Node root) {
         this.Root = root;
@@ -20,6 +22,10 @@ public class HtmlDoc {
             return this.NodesById[id];
         }
         return null;
+    }
+
+    public Node? Find(string id) {
+        return this.ById(id);
     }
 
     public string GetText(string id) {

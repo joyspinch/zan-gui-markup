@@ -41,13 +41,23 @@ public class Html {
         for (int i = 0; i < parsed.nodes.Count; i = i + 1) {
             WNode wn = parsed.nodes[i];
             string tag = wn.tag != null ? wn.tag.ToLower() : "";
+            if (tag == "body") {
+                string wt = Html.Attr(wn, "data-win-title");
+                if (wt != "" && doc.Title == "") { doc.Title = wt; }
+                int ww = Html.ParseIntSafe(Html.Attr(wn, "data-win-w"), 0);
+                int wh = Html.ParseIntSafe(Html.Attr(wn, "data-win-h"), 0);
+                if (ww > 0) { doc.WinWidth = ww; }
+                if (wh > 0) { doc.WinHeight = wh; }
+            }
             if (tag == "option") {
                 if (wn.parent >= 0 && wn.parent < built.Count) {
                     Node? pNode = built[wn.parent];
-                    if (pNode != null && pNode.Kind == NodeKind.Select) {
+                    if (pNode != null && (pNode.Kind == NodeKind.Select || pNode.Kind == NodeKind.RadioGroup || pNode.Kind == NodeKind.CheckboxGroup || pNode.Kind == NodeKind.Segmented)) {
                         string optText = Html.CollectDirectText(wn);
+                        if (optText == "") { optText = Html.Attr(wn, "label"); }
+                        if (optText == "") { optText = Html.Attr(wn, "value"); }
                         pNode.Items.Add(optText);
-                        if (Html.HasAttr(wn, "selected")) {
+                        if (Html.HasAttr(wn, "selected") || Html.HasAttr(wn, "checked")) {
                             pNode.SelectedIndex = pNode.Items.Count - 1;
                         }
                     }
@@ -71,7 +81,7 @@ public class Html {
             }
         }
 
-        if (root.Children.Count == 1 && (root.Children[0].Kind == NodeKind.Column || root.Children[0].Kind == NodeKind.Row)) {
+        if (root.Children.Count == 1 && (root.Children[0].Kind == NodeKind.Column || root.Children[0].Kind == NodeKind.Row || root.Children[0].Kind == NodeKind.Scroll)) {
             doc.Root = root.Children[0];
         }
         return doc;
@@ -91,6 +101,12 @@ public class Html {
             if (wn.attrs[i].name.ToLower() == low) { return true; }
         }
         return false;
+    }
+
+    private static bool BoolAttr(WNode wn, string name) {
+        if (!Html.HasAttr(wn, name)) { return false; }
+        string v = Html.Attr(wn, name).Trim().ToLower();
+        return v != "false" && v != "0" && v != "no";
     }
 
     private static string CollectDirectText(WNode wn) {
@@ -122,6 +138,28 @@ public class Html {
         return hasDigit ? (val * sign) : fallback;
     }
 
+    private static void ParseOptionsInto(Node node, string raw) {
+        if (raw == null || raw == "") { return; }
+        string t = raw.Trim();
+        if (t.StartsWith("[") && t.EndsWith("]")) {
+            string inner = t.Substring(1, t.Length - 2);
+            List<string> parts = inner.Split(',');
+            for (int i = 0; i < parts.Count; i = i + 1) {
+                string item = parts[i].Trim();
+                if ((item.StartsWith("\"") && item.EndsWith("\"")) || (item.StartsWith("'") && item.EndsWith("'"))) {
+                    if (item.Length >= 2) { item = item.Substring(1, item.Length - 2); }
+                }
+                if (item != "") { node.Items.Add(item); }
+            }
+            return;
+        }
+        List<string> segs = t.Contains("|") ? t.Split('|') : t.Split(',');
+        for (int i = 0; i < segs.Count; i = i + 1) {
+            string item = segs[i].Trim();
+            if (item != "") { node.Items.Add(item); }
+        }
+    }
+
     private static Node CreateNodeForTag(WNode wn, string tag, HtmlHandlers? handlers) {
         string txt = Html.CollectDirectText(wn);
         Node node = new Node(NodeKind.Column);
@@ -134,11 +172,11 @@ public class Html {
             if (tp == "checkbox") {
                 node = new Node(NodeKind.Checkbox);
                 node.Text = Html.Attr(wn, "label") != "" ? Html.Attr(wn, "label") : txt;
-                node.Checked = Html.HasAttr(wn, "checked");
+                node.Checked = Html.BoolAttr(wn, "checked");
             } else if (tp == "radio") {
                 node = new Node(NodeKind.Checkbox);
                 node.Text = Html.Attr(wn, "label") != "" ? Html.Attr(wn, "label") : txt;
-                node.Checked = Html.HasAttr(wn, "checked");
+                node.Checked = Html.BoolAttr(wn, "checked");
             } else if (tp == "password") {
                 node = new Node(NodeKind.Password);
                 node.Text = Html.Attr(wn, "value");
@@ -163,11 +201,33 @@ public class Html {
             node = new Node(NodeKind.Textarea);
             node.Text = txt != "" ? txt : Html.Attr(wn, "value");
             node.Placeholder = Html.Attr(wn, "placeholder");
-        } else if (tag == "select") {
+        } else if (tag == "select" || tag == "selectbox") {
             node = new Node(NodeKind.Select);
             node.Placeholder = Html.Attr(wn, "placeholder");
             node.MultiSelect = Html.HasAttr(wn, "multiple");
-        } else if (tag == "hr") {
+            node.Filterable = Html.BoolAttr(wn, "filterable");
+        } else if (tag == "zan-radio-group" || tag == "radio-group") {
+            node = new Node(NodeKind.RadioGroup);
+        } else if (tag == "zan-switch" || tag == "switch") {
+            node = new Node(NodeKind.Switch);
+            node.Text = Html.Attr(wn, "label") != "" ? Html.Attr(wn, "label") : txt;
+            node.Checked = Html.BoolAttr(wn, "checked");
+        } else if (tag == "date-picker") {
+            node = new Node(NodeKind.DatePicker);
+            node.Text = Html.Attr(wn, "value");
+            node.Placeholder = Html.Attr(wn, "placeholder");
+        } else if (tag == "tag") {
+            node = new Node(NodeKind.Tag);
+            node.Text = txt != "" ? txt : Html.Attr(wn, "label");
+        } else if (tag == "zan-tabs" || tag == "tabs") {
+            node = new Node(NodeKind.Tabs);
+        } else if (tag == "statusbar") {
+            node = new Node(NodeKind.StatusBar);
+            node.Text = txt;
+        } else if (tag == "spin" || tag == "spinner") {
+            node = new Node(NodeKind.Spinner);
+            node.Text = txt;
+        } else if (tag == "hr" || tag == "divider") {
             node = new Node(NodeKind.Divider);
         } else if (tag == "progress") {
             node = new Node(NodeKind.Progress);
@@ -191,8 +251,11 @@ public class Html {
             node = new Node(NodeKind.Textarea);
             node.ReadOnly = true;
             node.Text = txt;
-        } else if (tag == "row" || tag == "header" || tag == "footer" || tag == "nav") {
+        } else if (tag == "row" || tag == "header" || tag == "footer" || tag == "nav" || tag == "toolstrip" || tag == "form-item" || tag == "commandbarhost" || tag == "pagetools") {
             node = new Node(NodeKind.Row);
+            node.Gap = 8;
+        } else if (tag == "scrollcolumn" || tag == "scroll") {
+            node = new Node(NodeKind.Scroll);
             node.Gap = 8;
         } else if (tag == "card") {
             node = new Node(NodeKind.Card);
@@ -208,16 +271,61 @@ public class Html {
             }
         }
 
-        if (Html.HasAttr(wn, "disabled")) { node.Disabled = true; }
-        if (Html.HasAttr(wn, "readonly")) { node.ReadOnly = true; }
+        string optsAttr = Html.Attr(wn, "data-options");
+        if (optsAttr == "") { optsAttr = Html.Attr(wn, "data-x-options"); }
+        if (optsAttr == "") { optsAttr = Html.Attr(wn, "option"); }
+        if (optsAttr != "") { Html.ParseOptionsInto(node, optsAttr); }
+
+        if (Html.HasAttr(wn, "disabled") && Html.BoolAttr(wn, "disabled")) { node.Disabled = true; }
+        if (Html.HasAttr(wn, "readonly") && Html.BoolAttr(wn, "readonly")) { node.ReadOnly = true; }
+        if (Html.HasAttr(wn, "visible") && !Html.BoolAttr(wn, "visible")) { node.Visible = false; }
         string titleAttr = Html.Attr(wn, "title");
         if (titleAttr != "") { node.Tooltip = titleAttr; }
+        string iconAttr = Html.Attr(wn, "icon");
+        if (iconAttr != "") { node.Icon = iconAttr; }
         string variant = Html.Attr(wn, "data-variant");
         if (variant != "") { node.Variant = variant; }
 
+        Html.ApplyClassHints(node, Html.Attr(wn, "class"));
         Html.ApplyInlineStyle(node, Html.Attr(wn, "style"));
         Html.WireHandlers(node, wn, handlers);
         return node;
+    }
+
+    private static void ApplyClassHints(Node node, string cls) {
+        if (cls == null || cls == "") { return; }
+        List<string> toks = cls.Split(' ');
+        for (int i = 0; i < toks.Count; i = i + 1) {
+            string t = toks[i].Trim().ToLower();
+            if (t == "") { continue; }
+            if (t == "row" && node.Kind == NodeKind.Column) {
+                node.Kind = NodeKind.Row;
+            } else if ((t == "col" || t == "column") && node.Kind == NodeKind.Row) {
+                node.Kind = NodeKind.Column;
+            } else if (t == "wrap" && (node.Kind == NodeKind.Row || node.Kind == NodeKind.Column)) {
+                node.Kind = NodeKind.Wrap;
+            } else if (t == "flex-1") {
+                node.Flex = 1;
+            } else if (t == "gap-small") {
+                node.Gap = 4;
+            } else if (t == "gap-medium") {
+                node.Gap = 8;
+            } else if (t == "gap-large") {
+                node.Gap = 16;
+            } else if (t == "primary" && node.Kind == NodeKind.Button) {
+                node.Kind = NodeKind.PrimaryButton;
+            } else if (t == "danger") {
+                node.Variant = "danger";
+            } else if (t == "text" && node.Kind == NodeKind.Button) {
+                node.Variant = "ghost";
+            } else if (t == "small") {
+                node.Size = "sm";
+            } else if (t == "caption" && node.Kind == NodeKind.Text) {
+                node.Kind = NodeKind.Muted;
+            } else if (t == "vertical") {
+                node.Vertical = true;
+            }
+        }
     }
 
     private static void ApplyInlineStyle(Node node, string style) {
@@ -249,12 +357,14 @@ public class Html {
 
     private static void WireHandlers(Node node, WNode wn, HtmlHandlers? handlers) {
         if (handlers == null) { return; }
-        string clickKey = Html.Attr(wn, "data-click");
+        string clickKey = Html.Attr(wn, "@click");
+        if (clickKey == "") { clickKey = Html.Attr(wn, "data-click"); }
         if (clickKey == "") { clickKey = Html.Attr(wn, "onclick"); }
         if (clickKey != "" && handlers.Clicks.ContainsKey(clickKey)) {
             node.OnClick = handlers.Clicks[clickKey];
         }
-        string changeKey = Html.Attr(wn, "data-change");
+        string changeKey = Html.Attr(wn, "@change");
+        if (changeKey == "") { changeKey = Html.Attr(wn, "data-change"); }
         if (changeKey == "") { changeKey = Html.Attr(wn, "onchange"); }
         if (changeKey != "") {
             if (handlers.Changes.ContainsKey(changeKey)) { node.OnChange = handlers.Changes[changeKey]; }
