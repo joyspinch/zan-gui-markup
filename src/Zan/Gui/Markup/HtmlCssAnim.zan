@@ -1,0 +1,408 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui.Core;
+
+namespace Zan.Gui.Markup;
+
+// 运行时 CSS @keyframes 与 animation 属性解析器，对齐 Zan.Gui Wave G 声明式关键帧动画。
+internal static class HtmlCssAnim {
+    public static void ApplyAll(string css, List<WNode> wnodes, List<Node?> built) {
+        string cleanCss = css != null ? HtmlCssAnim.StripComments(css) : "";
+        Dictionary<string, HtmlKeyframeSpec> keyframes = new Dictionary<string, HtmlKeyframeSpec>();
+        List<string> ruleSelectors = new List<string>();
+        List<string> ruleDecls = new List<string>();
+
+        if (cleanCss.Contains("@keyframes") || cleanCss.Contains("animation")) {
+            HtmlCssAnim.ParseStylesheet(cleanCss, keyframes, ruleSelectors, ruleDecls);
+        }
+
+        for (int i = 0; i < wnodes.Count && i < built.Count; i = i + 1) {
+            Node? node = built[i];
+            if (node == null) { continue; }
+            WNode wn = wnodes[i];
+            string styleAttr = HtmlCssAnim.GetAttr(wn, "style");
+            bool hasInlineAnim = styleAttr != "" && styleAttr.ToLower().Contains("animation");
+            if (ruleSelectors.Count == 0 && !hasInlineAnim) { continue; }
+
+            string tag = wn.tag != null ? wn.tag.ToLower() : "";
+            string id = node.Id != null ? node.Id : "";
+            string cls = HtmlCssAnim.GetAttr(wn, "class");
+
+            string animName = "";
+            for (int r = 0; r < ruleSelectors.Count; r = r + 1) {
+                if (HtmlCssAnim.MatchesSelectorList(ruleSelectors[r], tag, id, cls)) {
+                    string matchedName = HtmlCssAnim.ApplyAnimDecls(node, ruleDecls[r]);
+                    if (matchedName != "") { animName = matchedName; }
+                }
+            }
+            if (hasInlineAnim) {
+                string inlineName = HtmlCssAnim.ApplyAnimDecls(node, styleAttr);
+                if (inlineName != "") { animName = inlineName; }
+            }
+            if (animName != "") {
+                HtmlKeyframeSpec spec;
+                if (keyframes.TryGetValue(animName, out spec)) {
+                    NodeStyle st = HtmlCssAnim.EnsureStyle(node);
+                    st.AnimFromX = spec.FromX;
+                    st.AnimToX = spec.ToX;
+                    st.AnimFromY = spec.FromY;
+                    st.AnimToY = spec.ToY;
+                    st.AnimFromOpacity = spec.FromOpacity;
+                    st.AnimToOpacity = spec.ToOpacity;
+                }
+            }
+        }
+    }
+
+    private static NodeStyle EnsureStyle(Node node) {
+        NodeStyle? st = node.Style;
+        if (st == null) {
+            st = new NodeStyle();
+            node.Style = st;
+        }
+        return st;
+    }
+
+    private static string GetAttr(WNode wn, string name) {
+        string low = name.ToLower();
+        for (int i = 0; i < wn.attrs.Count; i = i + 1) {
+            if (wn.attrs[i].name.ToLower() == low) { return wn.attrs[i].val; }
+        }
+        return "";
+    }
+
+    internal static string StripComments(string css) {
+        string res = "";
+        int i = 0;
+        int n = css.Length;
+        while (i < n) {
+            if (i + 1 < n && css[i] == '/' && css[i + 1] == '*') {
+                int end = css.IndexOf("*/", i + 2);
+                if (end < 0) { break; }
+                i = end + 2;
+            } else {
+                int next = css.IndexOf("/*", i);
+                if (next < 0) {
+                    res = res + css.Substring(i);
+                    break;
+                }
+                res = res + css.Substring(i, next - i);
+                i = next;
+            }
+        }
+        return res;
+    }
+
+    internal static int FindMatchingBrace(string s, int openIdx) {
+        int depth = 0;
+        for (int i = openIdx; i < s.Length; i = i + 1) {
+            char c = s[i];
+            if (c == '{') { depth = depth + 1; }
+            else if (c == '}') {
+                depth = depth - 1;
+                if (depth == 0) { return i; }
+            }
+        }
+        return -1;
+    }
+
+    private static void ParseStylesheet(
+        string css,
+        Dictionary<string, HtmlKeyframeSpec> keyframes,
+        List<string> ruleSelectors,
+        List<string> ruleDecls
+    ) {
+        int pos = 0;
+        int n = css.Length;
+        while (pos < n) {
+            int open = css.IndexOf('{', pos);
+            if (open < 0) { break; }
+            int close = HtmlCssAnim.FindMatchingBrace(css, open);
+            if (close < 0) { break; }
+            string header = css.Substring(pos, open - pos).Trim();
+            string body = css.Substring(open + 1, close - open - 1).Trim();
+            pos = close + 1;
+
+            string lowHeader = header.ToLower();
+            if (lowHeader.StartsWith("@keyframes")) {
+                string name = header.Substring(10).Trim();
+                if (name != "") {
+                    keyframes[name] = HtmlCssAnim.ParseKeyframeBlock(body);
+                }
+            } else if (!lowHeader.StartsWith("@")) {
+                if (body.ToLower().Contains("animation")) {
+                    ruleSelectors.Add(header);
+                    ruleDecls.Add(body);
+                }
+            }
+        }
+    }
+
+    private static HtmlKeyframeSpec ParseKeyframeBlock(string body) {
+        HtmlKeyframeSpec spec = new HtmlKeyframeSpec();
+        int pos = 0;
+        int n = body.Length;
+        while (pos < n) {
+            int open = body.IndexOf('{', pos);
+            if (open < 0) { break; }
+            int close = HtmlCssAnim.FindMatchingBrace(body, open);
+            if (close < 0) { break; }
+            string stop = body.Substring(pos, open - pos).Trim().ToLower();
+            string decls = body.Substring(open + 1, close - open - 1).Trim();
+            pos = close + 1;
+
+            bool isFrom = stop.Contains("from") || stop == "0%" || stop.StartsWith("0%,") || stop.EndsWith(", 0%") || stop.EndsWith(",0%");
+            bool isTo = stop.Contains("to") || stop.Contains("100%");
+            if (!isFrom && !isTo) { continue; }
+
+            List<string> parts = decls.Split(';');
+            for (int i = 0; i < parts.Count; i = i + 1) {
+                string d = parts[i].Trim();
+                int colon = d.IndexOf(':');
+                if (colon <= 0) { continue; }
+                string prop = d.Substring(0, colon).Trim().ToLower();
+                string val = d.Substring(colon + 1).Trim().ToLower();
+                if (prop == "opacity") {
+                    int op = HtmlCssAnim.ParseOpacityByte(val);
+                    if (isFrom) { spec.FromOpacity = op; }
+                    if (isTo) { spec.ToOpacity = op; }
+                } else if (prop == "transform") {
+                    int tx = 0;
+                    int ty = 0;
+                    HtmlCssAnim.ParseTranslate(val, out tx, out ty);
+                    if (isFrom) { spec.FromX = tx; spec.FromY = ty; }
+                    if (isTo) { spec.ToX = tx; spec.ToY = ty; }
+                }
+            }
+        }
+        return spec;
+    }
+
+    private static int ParseOpacityByte(string val) {
+        string s = val.Trim();
+        if (s == "0" || s == "0.0") { return 0; }
+        if (s == "1" || s == "1.0") { return 255; }
+        int dot = s.IndexOf('.');
+        if (dot < 0) {
+            int iv = HtmlCssAnim.ParseSignedInt(s, 1);
+            return iv <= 0 ? 0 : 255;
+        }
+        string frac = s.Substring(dot + 1);
+        int num = 0;
+        int denom = 1;
+        for (int i = 0; i < frac.Length && i < 3; i = i + 1) {
+            char c = frac[i];
+            if (c < '0' || c > '9') { break; }
+            num = num * 10 + (int)(c - '0');
+            denom = denom * 10;
+        }
+        int res = num * 255 / denom;
+        if (res < 0) { res = 0; }
+        if (res > 255) { res = 255; }
+        return res;
+    }
+
+    private static void ParseTranslate(string val, out int tx, out int ty) {
+        tx = 0;
+        ty = 0;
+        int idxX = val.IndexOf("translatex(");
+        if (idxX >= 0) {
+            int endX = val.IndexOf(')', idxX + 11);
+            if (endX > idxX + 11) {
+                tx = HtmlCssAnim.ParseSignedInt(val.Substring(idxX + 11, endX - idxX - 11), 0);
+            }
+        }
+        int idxY = val.IndexOf("translatey(");
+        if (idxY >= 0) {
+            int endY = val.IndexOf(')', idxY + 11);
+            if (endY > idxY + 11) {
+                ty = HtmlCssAnim.ParseSignedInt(val.Substring(idxY + 11, endY - idxY - 11), 0);
+            }
+        }
+        int idxT = val.IndexOf("translate(");
+        if (idxT >= 0) {
+            int endT = val.IndexOf(')', idxT + 10);
+            if (endT > idxT + 10) {
+                string inner = val.Substring(idxT + 10, endT - idxT - 10);
+                int comma = inner.IndexOf(',');
+                if (comma >= 0) {
+                    tx = HtmlCssAnim.ParseSignedInt(inner.Substring(0, comma), 0);
+                    ty = HtmlCssAnim.ParseSignedInt(inner.Substring(comma + 1), 0);
+                } else {
+                    tx = HtmlCssAnim.ParseSignedInt(inner, 0);
+                }
+            }
+        }
+    }
+
+    private static bool MatchesSelectorList(string selectorList, string tag, string id, string cls) {
+        List<string> sels = selectorList.Split(',');
+        for (int i = 0; i < sels.Count; i = i + 1) {
+            string sel = sels[i].Trim();
+            if (sel == "") { continue; }
+            if (sel.StartsWith("#")) {
+                if (id != "" && sel.Substring(1) == id) { return true; }
+            } else if (sel.StartsWith(".")) {
+                string targetCls = sel.Substring(1);
+                if (cls != "" && HtmlCssAnim.HasClass(cls, targetCls)) { return true; }
+            } else if (sel.ToLower() == tag) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasClass(string clsList, string target) {
+        List<string> parts = clsList.Split(' ');
+        for (int i = 0; i < parts.Count; i = i + 1) {
+            if (parts[i].Trim() == target) { return true; }
+        }
+        return false;
+    }
+
+    private static string ApplyAnimDecls(Node node, string decls) {
+        string animName = "";
+        List<string> parts = decls.Split(';');
+        for (int i = 0; i < parts.Count; i = i + 1) {
+            string d = parts[i].Trim();
+            int colon = d.IndexOf(':');
+            if (colon <= 0) { continue; }
+            string prop = d.Substring(0, colon).Trim().ToLower();
+            string rawVal = d.Substring(colon + 1).Trim();
+            string lowVal = rawVal.ToLower();
+            if (prop == "animation") {
+                NodeStyle st = HtmlCssAnim.EnsureStyle(node);
+                List<string> tokens = rawVal.Split(' ');
+                int timeCount = 0;
+                int flags = st.AnimFlags;
+                for (int ti = 0; ti < tokens.Count; ti = ti + 1) {
+                    string tok = tokens[ti].Trim();
+                    if (tok == "") { continue; }
+                    string lt = tok.ToLower();
+                    int dms = 0;
+                    if (HtmlCssAnim.TryParseDurationMs(lt, out dms)) {
+                        if (timeCount == 0) { st.AnimDurationMs = dms; }
+                        else { st.AnimDelayMs = dms; }
+                        timeCount = timeCount + 1;
+                    } else if (lt == "infinite") {
+                        flags = flags | 1;
+                    } else if (lt == "alternate") {
+                        flags = flags | 2;
+                    } else if (lt == "reverse") {
+                        flags = flags | 4;
+                    } else if (lt == "alternate-reverse") {
+                        flags = flags | 6;
+                    } else if (lt == "forwards" || lt == "both") {
+                        flags = flags | 8;
+                    } else if (lt == "spring-snappy") {
+                        st.AnimCurve = 2;
+                    } else if (lt == "spring") {
+                        st.AnimCurve = 1;
+                    } else if (lt == "linear") {
+                        st.AnimCurve = 3;
+                    } else if (lt == "ease-in-out") {
+                        st.AnimCurve = 4;
+                    } else if (lt == "ease" || lt == "ease-out" || lt == "ease-in") {
+                        st.AnimCurve = 0;
+                    } else if (lt != "normal" && lt != "none" && lt != "running" && lt != "paused" && lt != "backwards") {
+                        if (animName == "") { animName = tok; }
+                    }
+                }
+                if (flags != 0) { st.AnimFlags = flags; }
+            } else if (prop == "animation-name") {
+                if (lowVal != "none" && rawVal != "") { animName = rawVal; }
+            } else if (prop == "animation-duration") {
+                int dms = 0;
+                if (HtmlCssAnim.TryParseDurationMs(lowVal, out dms)) {
+                    HtmlCssAnim.EnsureStyle(node).AnimDurationMs = dms;
+                }
+            } else if (prop == "animation-delay") {
+                int dms = 0;
+                if (HtmlCssAnim.TryParseDurationMs(lowVal, out dms)) {
+                    HtmlCssAnim.EnsureStyle(node).AnimDelayMs = dms;
+                }
+            } else if (prop == "animation-timing-function") {
+                NodeStyle st = HtmlCssAnim.EnsureStyle(node);
+                if (lowVal.Contains("spring-snappy")) { st.AnimCurve = 2; }
+                else if (lowVal.Contains("spring")) { st.AnimCurve = 1; }
+                else if (lowVal.Contains("linear")) { st.AnimCurve = 3; }
+                else if (lowVal.Contains("ease-in-out")) { st.AnimCurve = 4; }
+                else { st.AnimCurve = 0; }
+            } else if (prop == "animation-iteration-count") {
+                if (lowVal == "infinite") {
+                    NodeStyle st = HtmlCssAnim.EnsureStyle(node);
+                    st.AnimFlags = st.AnimFlags | 1;
+                }
+            } else if (prop == "animation-direction") {
+                NodeStyle st = HtmlCssAnim.EnsureStyle(node);
+                if (lowVal == "alternate") { st.AnimFlags = st.AnimFlags | 2; }
+                else if (lowVal == "reverse") { st.AnimFlags = st.AnimFlags | 4; }
+                else if (lowVal == "alternate-reverse") { st.AnimFlags = st.AnimFlags | 6; }
+            } else if (prop == "animation-fill-mode") {
+                if (lowVal == "forwards" || lowVal == "both") {
+                    NodeStyle st = HtmlCssAnim.EnsureStyle(node);
+                    st.AnimFlags = st.AnimFlags | 8;
+                }
+            }
+        }
+        return animName;
+    }
+
+    private static bool TryParseDurationMs(string s, out int ms) {
+        ms = 0;
+        if (s == null || s == "") { return false; }
+        if (s.EndsWith("ms")) {
+            string num = s.Substring(0, s.Length - 2).Trim();
+            if (num == "") { return false; }
+            ms = HtmlCssAnim.ParseSignedInt(num, -1);
+            return ms >= 0;
+        }
+        if (s.EndsWith("s")) {
+            string num = s.Substring(0, s.Length - 1).Trim();
+            if (num == "") { return false; }
+            int dot = num.IndexOf('.');
+            if (dot < 0) {
+                int sec = HtmlCssAnim.ParseSignedInt(num, -1);
+                if (sec < 0) { return false; }
+                ms = sec * 1000;
+                return true;
+            }
+            int whole = dot > 0 ? HtmlCssAnim.ParseSignedInt(num.Substring(0, dot), 0) : 0;
+            string frac = num.Substring(dot + 1);
+            int fVal = 0;
+            int fScale = 1000;
+            for (int i = 0; i < frac.Length && i < 3; i = i + 1) {
+                char c = frac[i];
+                if (c < '0' || c > '9') { break; }
+                fScale = fScale / 10;
+                fVal = fVal + (int)(c - '0') * fScale;
+            }
+            ms = whole * 1000 + fVal;
+            return ms >= 0;
+        }
+        return false;
+    }
+
+    private static int ParseSignedInt(string s, int fallback) {
+        if (s == null) { return fallback; }
+        string t = s.Trim();
+        if (t == "") { return fallback; }
+        int i = 0;
+        bool neg = false;
+        if (t[0] == '-') { neg = true; i = 1; }
+        else if (t[0] == '+') { i = 1; }
+        int acc = 0;
+        bool hasDigit = false;
+        for (; i < t.Length; i = i + 1) {
+            char c = t[i];
+            if (c >= '0' && c <= '9') {
+                acc = acc * 10 + (int)(c - '0');
+                hasDigit = true;
+            } else {
+                break;
+            }
+        }
+        if (!hasDigit) { return fallback; }
+        return neg ? -acc : acc;
+    }
+}

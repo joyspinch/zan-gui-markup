@@ -1,0 +1,11 @@
+namespace Zan.Gui.Markup;
+
+// 解析后的 @keyframes 关键帧首尾状态（降维映射到 Zan.Gui NodeStyle 动画槽位）。
+internal class HtmlKeyframeSpec {
+    public int FromX;
+    public int ToX;
+    public int FromY;
+    public int ToY;
+    public int FromOpacity = 255;
+    public int ToOpacity = 255;
+}
