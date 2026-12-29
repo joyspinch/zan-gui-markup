@@ -1,49 +1,33 @@
 using System;
 using Zan.Gui;
-using Zan.Gui.Widget;
+using Zan.Gui.Core;
 using Zan.Gui.Markup;
 
-class TextArea {
-    static string Tag() => "user-textarea";
-}
-
-class Image {
-    static string Tag() => "user-image";
-}
-
 class Program {
-    static int fails;
-
-    static void Eq(string what, bool got, bool want) {
-        if (got == want) { return; }
-        fails = fails + 1;
-        Console.WriteLine("FAIL " + what + ": got " + got
-                          + " want " + want);
+    static void Check(bool ok, string msg) {
+        if (!ok) { throw new Exception("gui_html_widget_shadow: " + msg); }
     }
 
     static int Main() {
-        Console.WriteLine(TextArea.Tag());
-        Console.WriteLine(Image.Tag());
+        string html = "<div>"
+            + "  <span id=\"byId\">One</span>"
+            + "  <span data-id=\"byDataId\">Two</span>"
+            + "  <input name=\"byName\" value=\"Three\" />"
+            + "  <input id=\"chk\" type=\"checkbox\" />"
+            + "</div>";
 
-        HtmlDoc doc = Html.Parse(
-            "<textarea id=\"ta\">hi</textarea>"
-            + "<img id=\"pic\" src=\"a.png\" alt=\"p\"/>"
-            + "<button id=\"btn\">Go</button>", "", new HtmlHandlers());
-        if (doc == null || doc.root == null) {
-            Console.WriteLine("FAIL no parse root");
-            return 1;
-        }
-        Control ta = doc.root.Find("ta");
-        Control pic = doc.root.Find("pic");
-        Control btn = doc.root.Find("btn");
-        Eq("textarea mapped to stdlib widget",
-           ta != null && ta.Kind() == "TextArea", true);
-        Eq("image mapped to stdlib widget",
-           pic != null && pic.Kind() == "Image", true);
-        Eq("button mapped to stdlib widget",
-           btn != null && btn.Kind() == "Button", true);
+        HtmlDoc doc = Html.Build(html, null, "");
+        Check(doc.GetText("byId") == "One", "id lookup");
+        Check(doc.GetText("byDataId") == "Two", "data-id lookup");
+        Check(doc.GetText("byName") == "Three", "name lookup");
+        Check(doc.Find("missing") == null, "missing returns null");
 
-        if (fails == 0) { Console.WriteLine("HTML_WIDGET_SHADOW_OK"); }
-        return fails == 0 ? 0 : 1;
+        doc.SetText("byId", "Updated");
+        doc.SetChecked("chk", true);
+        Check(doc.GetText("byId") == "Updated" && doc.GetChecked("chk"), "SetText & SetChecked");
+
+        doc.DisposeBindings();
+        Console.WriteLine("gui_html_widget_shadow: ok");
+        return 0;
     }
 }

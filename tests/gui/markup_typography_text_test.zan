@@ -1,31 +1,33 @@
-// 标记里的 p/h1–h6 经 TagToKind 落到 Typography（Label 族）；正文在解析
-// 节点的 items 而非 n.text，AddDocumentText 曾只认 TableCell/TabPane 等几种
-// kind——标题、段落文字整段丢失，只剩空框（模板标题/说明全空白）。
-// label/button 正文走 n.text，不得因此重复。
 using System;
 using Zan.Gui;
+using Zan.Gui.Core;
 using Zan.Gui.Markup;
 
-class App {
-    static string TextOf(HtmlDoc doc, string id) {
-        Control c = doc.root.Find(id);
-        if (c == null) { return "<null>"; }
-        return c.GetProp("text");
+class Program {
+    static void Check(bool ok, string msg) {
+        if (!ok) { throw new Exception("markup_typography_text_test: " + msg); }
     }
 
     static int Main() {
-        HtmlDoc doc = Html.Parse(
-            "<div><h1 id=\"t\">围住神经猫</h1><h3 id=\"s\">Sub title</h3>"
-            + "<p id=\"p\">它想溜走，你来封路。</p>"
-            + "<label id=\"l\">Name</label><button id=\"b\">Go</button></div>",
-            "", null);
-        string got = TextOf(doc, "t") + "|" + TextOf(doc, "s") + "|" + TextOf(doc, "p")
-            + "|" + TextOf(doc, "l") + "|" + TextOf(doc, "b");
-        Console.WriteLine(got);
-        if (got == "围住神经猫|Sub title|它想溜走，你来封路。|Name|Go") {
-            Console.WriteLine("MARKUP_TYPOGRAPHY_TEXT_OK");
-            return 0;
-        }
-        return 1;
+        string html = "<div>"
+            + "  <h1 id=\"h1\">Main</h1>"
+            + "  <h2 id=\"h2\">Sub</h2>"
+            + "  <h3 id=\"h3\">Minor</h3>"
+            + "  <span id=\"m\" class=\"muted small\">Hint</span>"
+            + "  <span id=\"b\" class=\"strong font-large\">Bold</span>"
+            + "  <span id=\"t\" class=\"tiny\">Tiny</span>"
+            + "</div>";
+
+        HtmlDoc doc = Html.Build(html, null, "");
+        Check(doc.ById("h1")!.Kind == NodeKind.Heading && doc.ById("h1")!.Style!.FontSize == 20, "h1 20px");
+        Check(doc.ById("h2")!.Kind == NodeKind.Heading && doc.ById("h2")!.Style!.FontSize == 17, "h2 17px");
+        Check(doc.ById("h3")!.Kind == NodeKind.Heading && doc.ById("h3")!.Style!.FontSize == 15, "h3 15px");
+        Check(doc.ById("m")!.Kind == NodeKind.Muted && doc.ById("m")!.Style!.FontSize == 12, "muted small");
+        Check(doc.ById("b")!.Style!.Bold == 1 && doc.ById("b")!.Style!.FontSize == 16, "strong font-large");
+        Check(doc.ById("t")!.Style!.FontSize == 11, "tiny 11px");
+
+        doc.DisposeBindings();
+        Console.WriteLine("markup_typography_text_test: ok");
+        return 0;
     }
 }

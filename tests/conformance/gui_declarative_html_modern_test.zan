@@ -1,100 +1,47 @@
 using System;
 using Zan.Gui;
-using Zan.Gui.Widget;
+using Zan.Gui.Core;
 using Zan.Gui.Markup;
 
 class Program {
-    static int fails;
-
-    static void Check(string what, bool cond) {
-        if (cond) {
-            Console.WriteLine("OK: " + what);
-        } else {
-            fails = fails + 1;
-            Console.WriteLine("FAIL: " + what);
-        }
+    static void Check(bool ok, string msg) {
+        if (!ok) { throw new Exception("gui_declarative_html_modern_test: " + msg); }
     }
 
     static int Main() {
-        string html = 
-            "<div id=\"root\">"
-            + "  <row id=\"toolbar\">"
-            + "    <button id=\"btn-refresh\">刷新</button>"
-            + "    <spacer id=\"sp\" />"
-            + "    <button id=\"btn-add\">新增</button>"
+        string html = "<body data-win-title=\"Modern\" data-win-w=\"800\" data-win-h=\"600\">"
+            + "<card id=\"c1\">"
+            + "  <h1 id=\"h1\">Dashboard</h1>"
+            + "  <row class=\"gap-medium align-center\">"
+            + "    <button id=\"b1\" class=\"primary\">Save</button>"
+            + "    <zan-switch id=\"sw\" label=\"Dark\" checked=\"true\"></zan-switch>"
+            + "    <tag id=\"tg\" class=\"success\">Active</tag>"
             + "  </row>"
-            + "  <card id=\"info-card\" title=\"用户信息卡\">"
-            + "    <button id=\"btn-edit\" slot=\"extra\">编辑</button>"
-            + "    <form-group id=\"user-form\" label-placement=\"left\" label-width=\"90\">"
-            + "      <form-item id=\"item-user\" label=\"账号\" required=\"true\">"
-            + "        <input name=\"username\" value=\"admin\" />"
-            + "      </form-item>"
-            + "      <form-item id=\"item-email\" label=\"邮箱\">"
-            + "        <input name=\"email\" value=\"admin@example.com\" />"
-            + "      </form-item>"
-            + "    </form-group>"
-            + "    <button id=\"btn-save\" slot=\"action\">保存设置</button>"
-            + "  </card>"
-            + "  <modal id=\"confirm-modal\" title=\"危险确认\" width=\"480\">"
-            + "    <label id=\"modal-tip\">确定要执行此操作吗？</label>"
-            + "  </modal>"
-            + "  <drawer id=\"detail-drawer\" title=\"属性详情\" placement=\"right\">"
-            + "    <label id=\"drawer-tip\">这是右侧滑出的属性面板</label>"
-            + "  </drawer>"
-            + "  <empty id=\"empty-box\" text=\"没有订单\" description=\"请点击新增创建第一笔订单\" />"
-            + "  <result id=\"result-box\" status=\"success\" title=\"支付成功\" description=\"订单将于24小时内发货\" />"
-            + "</div>";
+            + "  <progress id=\"pg\" value=\"45\" max=\"100\"></progress>"
+            + "  <select id=\"sel\"><option>Alpha</option><option selected>Beta</option></select>"
+            + "  <zan-tabs id=\"tabs\" data-options=\"Home|Logs\">"
+            + "    <div id=\"p0\" data-child-tab=\"0\"><p>Home body</p></div>"
+            + "    <div id=\"p1\" data-child-tab=\"1\"><p>Logs body</p></div>"
+            + "  </zan-tabs>"
+            + "</card></body>";
 
-        HtmlDoc doc = Html.Parse(html, "", new HtmlHandlers());
-        if (doc == null || doc.root == null) {
-            Console.WriteLine("FAIL: parse returned null");
-            return 1;
-        }
+        HtmlDoc doc = Html.Build(html, null, "");
+        Check(doc.Title == "Modern" && doc.WinWidth == 800 && doc.WinHeight == 600, "window metadata");
+        Check(doc.ById("b1") != null && doc.ById("b1")!.Kind == NodeKind.PrimaryButton, "primary button");
+        Check(doc.ById("sw") != null && doc.ById("sw")!.Kind == NodeKind.Switch && doc.GetChecked("sw"), "switch checked");
+        Check(doc.ById("pg") != null && doc.ById("pg")!.Value == 45, "progress value");
+        Check(doc.ById("sel") != null && doc.ById("sel")!.SelectedIndex == 1 && doc.ById("sel")!.Items.Count == 2, "select option");
+        Check(doc.ById("p0") != null && doc.ById("p0")!.Visible && doc.ById("p1") != null && !doc.ById("p1")!.Visible, "tab 0 visible");
 
-        Control root = doc.root;
-        Control toolbar = root.Find("toolbar");
-        Check("Row parsed and mapped", toolbar != null && toolbar.Kind() == "Row");
+        doc.ById("tabs")!.SelectedIndex = 1;
+        doc.SyncTabGroups();
+        Check(!doc.ById("p0")!.Visible && doc.ById("p1")!.Visible, "tab 1 switched");
 
-        Control sp = root.Find("sp");
-        Check("Spacer parsed and mapped", sp != null && sp.Kind() == "Spacer");
-
-        Control card = root.Find("info-card");
-        Check("Card parsed and mapped", card != null && card.Kind() == "Card");
-
-        Control form = root.Find("user-form");
-        Check("FormGroup parsed and mapped", form != null && form.Kind() == "FormGroup");
-
-        Control itemUser = root.Find("item-user");
-        Check("FormItem parsed and mapped", itemUser != null && itemUser.Kind() == "FormItem");
-        if (itemUser is FormItem) {
-            FormItem fi = (FormItem)itemUser;
-            Check("FormItem has input field", fi.field != null && fi.field.Kind() == "Input");
-            Check("FormItem field name is username", fi.Name() == "username");
-            Check("FormItem required rule registered", fi.rules.Count > 0);
-        }
-
-        if (form is FormGroup) {
-            FormGroup fg = (FormGroup)form;
-            Check("FormGroup count == 2", fg.Count() == 2);
-            Check("FormGroup Validate passes on valid data", fg.Validate());
-        }
-
-        Control modal = root.Find("confirm-modal");
-        Check("Modal parsed and mapped", modal != null && modal.Kind() == "Modal");
-
-        Control drawer = root.Find("detail-drawer");
-        Check("Drawer parsed and mapped", drawer != null && drawer.Kind() == "Drawer");
-
-        Control emptyBox = root.Find("empty-box");
-        Check("Empty parsed and mapped", emptyBox != null && emptyBox.Kind() == "Empty");
-
-        Control resultBox = root.Find("result-box");
-        Check("Result parsed and mapped", resultBox != null && resultBox.Kind() == "Result");
-
-        if (fails == 0) {
-            Console.WriteLine("GUI_DECLARATIVE_HTML_MODERN_OK");
-            return 0;
-        }
-        return 1;
+        doc.Root.Layout(0, 0, 800, 600, 100);
+        FramePacket pkt = FramePacket.Build(doc.Root, 800, 600, 100, new Theme(), -1, 0);
+        Check(pkt.Cmds.Count > 10, "rendered frame packet");
+        doc.DisposeBindings();
+        Console.WriteLine("gui_declarative_html_modern_test: ok");
+        return 0;
     }
 }

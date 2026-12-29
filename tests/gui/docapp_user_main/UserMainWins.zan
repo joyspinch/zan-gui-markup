@@ -1,10 +1,18 @@
-// type=gui 工程显式 Main 回归（B-ID222 后入口只有用户 Main 一种来源；
-// 原 B-ID147 合成让位语义随合成入口一并废除）。
-// golden: USER_MAIN_WINS
 using System;
+using Zan.Gui;
+using Zan.Gui.Core;
+using Zan.Gui.Markup.Forms;
 
-class UserMainWins {
-    static void Main() {
-        Console.WriteLine("USER_MAIN_WINS");
+class Program {
+    static int Main() {
+        Form f = new Form("UserMain", 640, 480);
+        f.LoadHtml("<div class=\"row\"><card><p id=\"a\">Left</p></card><card><p id=\"b\">Right</p></card></div>");
+        FramePacket pkt = f.RenderOffscreen();
+        if (f.ById("a")!.Text != "Left" || f.ById("b")!.Text != "Right" || pkt.Cmds.Count < 4) {
+            throw new Exception("UserMainWins failed");
+        }
+        f.DisposeBindings();
+        Console.WriteLine("UserMainWins: ok");
+        return 0;
     }
 }

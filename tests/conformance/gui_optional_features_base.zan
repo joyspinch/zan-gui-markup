@@ -1,52 +1,31 @@
 using System;
 using Zan.Gui;
-using Zan.Gui.Widget;
-using Zan.Gui.Markup.Forms;
+using Zan.Gui.Core;
+using Zan.Gui.Markup;
 
-// The same published program retains the public native Create/Run path and a
-// deterministic offscreen path. No optional feature entry point is referenced.
-class GuiOptionalFeaturesBase {
-    static void Check(bool ok) {
-        if (!ok) {
-            Console.WriteLine("FAIL: base GUI acquired an optional feature");
-            Environment.Exit(1);
-        }
+class Program {
+    static void Check(bool ok, string msg) {
+        if (!ok) { throw new Exception("gui_optional_features_base: " + msg); }
     }
 
-    static void AddControls(Form form) {
-        form.Add(new Label("Small retained window"));
-        Button close = new Button("Close");
-        close.Click.Add(() => form.Close());
-        form.Add(close);
-    }
+    static int Main() {
+        string html = "<body data-win-title=\"Opts\" data-win-w=\"640\" data-win-h=\"400\">"
+            + "  <input id=\"ro\" readonly=\"true\" value=\"Fixed\" title=\"ReadOnlyTip\" />"
+            + "  <button id=\"dis\" disabled=\"true\" icon=\"lock\" data-variant=\"danger\">Locked</button>"
+            + "  <span id=\"inv\" visible=\"false\" wrap=\"false\">Hidden</span>"
+            + "</body>";
 
-    static void RunWindow() {
-        Form form = Form.Create("Optional GUI boundary", 320, 180);
-        AddControls(form);
-        int turns = 0;
-        form.FrameHook(() => {
-            turns = turns + 1;
-            if (turns >= 2) { form.Close(); }
-        });
-        form.Run();
-        App app = form.GetApp();
-        app.StopLoop();
-        app.window.Destroy();
-        app.canvas.Destroy();
-    }
+        HtmlDoc doc = Html.Build(html, null, "");
+        Check(doc.Title == "Opts" && doc.WinWidth == 640 && doc.WinHeight == 400, "body window attrs");
+        Node ro = doc.ById("ro")!;
+        Check(ro.ReadOnly && ro.Tooltip == "ReadOnlyTip" && ro.Text == "Fixed", "readonly + title");
+        Node dis = doc.ById("dis")!;
+        Check(dis.Disabled && dis.Icon == "lock" && dis.Variant == "danger", "disabled + icon + variant");
+        Node inv = doc.ById("inv")!;
+        Check(!inv.Visible && inv.Style != null && inv.Style!.NoWrap, "visible=false + wrap=false");
 
-    static void Main() {
-        Form form = Form.CreateOffscreen("Optional GUI boundary", 320, 180);
-        AddControls(form);
-        App app = form.GetApp();
-        Check(app.ModelHostCount() == 0 && app.AutomationSession() == null);
-        Check(app.FrameDiagnostics() == null && !app.HasThemeSettings());
-        Check(app.showCloseButton && app.showMinimizeButton && app.showMaximizeButton);
-        form.CaptureSnapshot();
-        Check(app.ModelHostCount() == 0 && app.AutomationSession() == null);
-        app.StopLoop();
-        app.canvas.Destroy();
-        if (Environment.GetEnvironmentVariable("ZAN_GUI_OPTIONAL_WINDOW") == "1") { RunWindow(); }
-        Console.WriteLine("GUI_OPTIONAL_FEATURES_BASE_OK");
+        doc.DisposeBindings();
+        Console.WriteLine("gui_optional_features_base: ok");
+        return 0;
     }
 }

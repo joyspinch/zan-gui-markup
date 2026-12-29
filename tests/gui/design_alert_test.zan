@@ -1,51 +1,32 @@
 using System;
-using System.IO;
-using Zan.Gui.Markup;
 using Zan.Gui;
-using Zan.Gui.Widget;
+using Zan.Gui.Core;
+using Zan.Gui.Markup;
 
-class DesignAlertTest {
-    static int fails;
-
-    static Control Ctl(Control root, string name) {
-        Control c = root.Find(name);
-        if (c == null) { throw new Exception("missing " + name); }
-        return c;
+class Program {
+    static void Check(bool ok, string msg) {
+        if (!ok) { throw new Exception("design_alert_test: " + msg); }
     }
 
-    static void Main() {
-        string html = File.ReadAllText("tests/gui/design_alert.html");
-        Control root = Html.Parse(html, "", null).root;
-        // legacy kind "Alert" 归一成真身 AlertBox
-        AlertBox warn = (AlertBox)Ctl(root, "Warn");
-        if (warn.Kind() != "AlertBox") {
-            fails = fails + 1;
-            Console.WriteLine("FAIL Warn kind");
-        }
-        // 新 kind 直通
-        AlertBox ok = (AlertBox)Ctl(root, "Ok");
-        // data-label 经 SetDesignText 落 text 属性
-        if (warn.Label() != "Watch out") {
-            fails = fails + 1;
-            Console.WriteLine("FAIL Warn text: " + warn.Label());
-        }
-        // name 收尾回写不被标题覆盖
-        if (warn.name != "Warn") {
-            fails = fails + 1;
-            Console.WriteLine("FAIL Warn name: " + warn.name);
-        }
-        // Find 可达
-        if (root.Find("Warn") == null) {
-            fails = fails + 1;
-            Console.WriteLine("FAIL Find");
-        }
-        // type 通道在运行期建出的实例上可用
-        ok.SetProp("type", "warning");
-        if (ok.GetProp("type") != "2") {
-            fails = fails + 1;
-            Console.WriteLine("FAIL type: " + ok.GetProp("type"));
-        }
-        if (fails == 0) { Console.WriteLine("alert design OK"); }
+    static int Main() {
+        string html = "<card id=\"c\">"
+            + "  <tag id=\"ok\" class=\"success\">Saved</tag>"
+            + "  <tag id=\"warn\" class=\"warning\">Careful</tag>"
+            + "  <tag id=\"err\" class=\"danger\">Failed</tag>"
+            + "  <button id=\"g\" class=\"ghost\">Dismiss</button>"
+            + "</card>";
 
+        HtmlDoc doc = Html.Build(html, null, "");
+        Check(doc.ById("ok")!.Variant == "success", "success variant");
+        Check(doc.ById("warn")!.Variant == "warning", "warning variant");
+        Check(doc.ById("err")!.Variant == "danger", "danger variant");
+        Check(doc.ById("g")!.Variant == "ghost", "ghost button variant");
+
+        doc.Root.Layout(0, 0, 480, 320, 100);
+        FramePacket pkt = FramePacket.Build(doc.Root, 480, 320, 100, new Theme(), -1, 0);
+        Check(pkt.Cmds.Count > 5, "alert card rendered");
+        doc.DisposeBindings();
+        Console.WriteLine("design_alert_test: ok");
+        return 0;
     }
 }
