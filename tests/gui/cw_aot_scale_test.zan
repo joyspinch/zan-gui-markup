@@ -1,6 +1,7 @@
 using System;
 using Zan.Gui;
 using Zan.Gui.Core;
+using Zan.Gui.Widgets;
 using Zan.Gui.Markup;
 using Zan.Gui.Markup.Forms;
 
@@ -17,7 +18,7 @@ class Program {
         for (int i = 0; i < scales.Length; i = i + 1) {
             int s = scales[i];
             cw.RootNode.Layout(0, 0, 480 * s / 100, 320 * s / 100, s);
-            FramePacket pkt = FramePacket.Build(cw.RootNode, 480 * s / 100, 320 * s / 100, s, new Theme(), -1, 0);
+            FramePacket pkt = FrameBuilder.Build(cw.RootNode, 480 * s / 100, 320 * s / 100, s, new Theme(), -1, 0);
             Check(pkt.Cmds.Count > 5, "rendered at scale " + s.ToString());
         }
         cw.OnUnmount();

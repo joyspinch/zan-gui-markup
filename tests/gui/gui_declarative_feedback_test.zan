@@ -1,6 +1,7 @@
 using System;
 using Zan.Gui;
 using Zan.Gui.Core;
+using Zan.Gui.Widgets;
 using Zan.Gui.Markup;
 
 class Program {
@@ -23,7 +24,7 @@ class Program {
         Check(doc.ById("sb")!.Kind == NodeKind.StatusBar && doc.GetText("sb") == "Online", "statusbar");
 
         doc.Root.Layout(0, 0, 500, 300, 100);
-        FramePacket pkt = FramePacket.Build(doc.Root, 500, 300, 100, new Theme(), -1, 0);
+        FramePacket pkt = FrameBuilder.Build(doc.Root, 500, 300, 100, new Theme(), -1, 0);
         Check(pkt.Cmds.Count > 5, "feedback rendered");
         doc.DisposeBindings();
         Console.WriteLine("gui_declarative_feedback_test: ok");

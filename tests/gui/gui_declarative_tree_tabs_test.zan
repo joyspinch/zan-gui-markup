@@ -1,6 +1,7 @@
 using System;
 using Zan.Gui;
 using Zan.Gui.Core;
+using Zan.Gui.Widgets;
 using Zan.Gui.Markup;
 
 class Program {
@@ -27,7 +28,7 @@ class Program {
         Check(!doc.ById("p0")!.Visible && !doc.ById("p1")!.Visible && doc.ById("p2")!.Visible, "tab 2 active");
 
         doc.Root.Layout(0, 0, 640, 400, 100);
-        FramePacket pkt = FramePacket.Build(doc.Root, 640, 400, 100, new Theme(), -1, 0);
+        FramePacket pkt = FrameBuilder.Build(doc.Root, 640, 400, 100, new Theme(), -1, 0);
         Check(pkt.Cmds.Count > 5, "tabs rendered");
         doc.DisposeBindings();
         Console.WriteLine("gui_declarative_tree_tabs_test: ok");

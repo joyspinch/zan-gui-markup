@@ -1,6 +1,7 @@
 using System;
 using Zan.Gui;
 using Zan.Gui.Core;
+using Zan.Gui.Widgets;
 using Zan.Gui.Markup;
 
 class Program {
@@ -38,7 +39,7 @@ class Program {
         Check(!doc.ById("p0")!.Visible && doc.ById("p1")!.Visible, "tab 1 switched");
 
         doc.Root.Layout(0, 0, 800, 600, 100);
-        FramePacket pkt = FramePacket.Build(doc.Root, 800, 600, 100, new Theme(), -1, 0);
+        FramePacket pkt = FrameBuilder.Build(doc.Root, 800, 600, 100, new Theme(), -1, 0);
         Check(pkt.Cmds.Count > 10, "rendered frame packet");
         doc.DisposeBindings();
         Console.WriteLine("gui_declarative_html_modern_test: ok");

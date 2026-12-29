@@ -1,6 +1,7 @@
 using System;
 using Zan.Gui;
 using Zan.Gui.Core;
+using Zan.Gui.Widgets;
 using Zan.Gui.Markup;
 
 class Program {
@@ -23,7 +24,7 @@ class Program {
         Check(doc.ById("g")!.Variant == "ghost", "ghost button variant");
 
         doc.Root.Layout(0, 0, 480, 320, 100);
-        FramePacket pkt = FramePacket.Build(doc.Root, 480, 320, 100, new Theme(), -1, 0);
+        FramePacket pkt = FrameBuilder.Build(doc.Root, 480, 320, 100, new Theme(), -1, 0);
         Check(pkt.Cmds.Count > 5, "alert card rendered");
         doc.DisposeBindings();
         Console.WriteLine("design_alert_test: ok");

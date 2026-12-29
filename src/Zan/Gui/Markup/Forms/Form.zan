@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Zan.Gui;
 using Zan.Gui.Core;
+using Zan.Gui.Widgets;
 using Zan.Gui.Markup;
 
 namespace Zan.Gui.Markup.Forms;
@@ -52,7 +53,7 @@ public class Form {
         int rw = width > 0 ? width : this.Width;
         int rh = height > 0 ? height : this.Height;
         this.RootNode.Layout(0, 0, rw, rh, scale);
-        return FramePacket.Build(this.RootNode, rw, rh, scale, new Theme(), -1, 0);
+        return FrameBuilder.Build(this.RootNode, rw, rh, scale, new Theme(), -1, 0);
     }
 
     public void Show() {
