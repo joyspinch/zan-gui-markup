@@ -25,11 +25,23 @@ public class HtmlBinding {
     }
 }
 
+// 选项卡与对应内容面板的同步组（处理 <zan-tabs> + data-child-tab="N"）。
+public class HtmlTabGroup {
+    public Node Tabs;
+    public List<Node> Panels = new List<Node>();
+    public List<int> TabIndices = new List<int>();
+
+    public HtmlTabGroup(Node tabs) {
+        this.Tabs = tabs;
+    }
+}
+
 // 已编译的 HTML 文档（持有 Node 根节点、按 id/name 索引的节点字典、数据绑定列表与原始样式表）。
 public class HtmlDoc {
     public Node Root;
     public Dictionary<string, Node> NodesById = new Dictionary<string, Node>();
     public List<HtmlBinding> Bindings = new List<HtmlBinding>();
+    public List<HtmlTabGroup> TabGroups = new List<HtmlTabGroup>();
     public string Css = "";
     public string Title = "";
     public int WinWidth = 0;
@@ -165,8 +177,24 @@ public class HtmlDoc {
         }
     }
 
+    /// 按当前选中的选项卡下标切换对应 data-child-tab 面板的可见性。
+    public void SyncTabGroups() {
+        for (int gi = 0; gi < this.TabGroups.Count; gi = gi + 1) {
+            HtmlTabGroup grp = this.TabGroups[gi];
+            int sel = grp.Tabs.SelectedIndex;
+            if (sel < 0 && grp.Tabs.Items.Count > 0) { sel = 0; grp.Tabs.SelectedIndex = 0; }
+            for (int pi = 0; pi < grp.Panels.Count; pi = pi + 1) {
+                bool show = grp.TabIndices[pi] == sel;
+                if (grp.Panels[pi].Visible != show) {
+                    grp.Panels[pi].Visible = show;
+                }
+            }
+        }
+    }
+
     /// 增量双向同步：模型改动推向控件，控件改动回写模型。
     public void SyncBindings(object? target) {
+        this.SyncTabGroups();
         if (target == null || this.Bindings.Count == 0) { return; }
         for (int i = 0; i < this.Bindings.Count; i = i + 1) {
             HtmlBinding b = this.Bindings[i];
@@ -308,6 +336,7 @@ public class HtmlDoc {
 
     public void DisposeBindings() {
         this.Bindings.Clear();
+        this.TabGroups.Clear();
         HtmlDoc.ClearNodeBindings(this.Root);
     }
 

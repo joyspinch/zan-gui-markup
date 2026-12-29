@@ -36,7 +36,14 @@ public class Html {
         }
 
         List<Node?> built = new List<Node?>();
-        for (int i = 0; i < parsed.nodes.Count; i = i + 1) { built.Add(null); }
+        List<Node?> parentOf = new List<Node?>();
+        for (int i = 0; i < parsed.nodes.Count; i = i + 1) {
+            built.Add(null);
+            parentOf.Add(null);
+        }
+
+        List<Node> tabParents = new List<Node>();
+        List<HtmlTabGroup> tabGroups = new List<HtmlTabGroup>();
 
         for (int i = 0; i < parsed.nodes.Count; i = i + 1) {
             WNode wn = parsed.nodes[i];
@@ -75,18 +82,83 @@ public class Html {
 
             Html.CollectBindings(doc, node, wn, tag);
 
+            Node? parentNode = null;
             if (wn.parent >= 0 && wn.parent < built.Count && built[wn.parent] != null) {
-                Node? parentNode = built[wn.parent];
-                if (parentNode != null) { parentNode.Add(node); }
+                parentNode = built[wn.parent];
+            }
+
+            // <zan-tabs> 内部带有 data-child-tab="N" 的子面板收集到独立 TabGroup，避免被当作 Tabs 条的子节点隐藏。
+            string childTabAttr = Html.Attr(wn, "data-child-tab");
+            if (parentNode != null && parentNode.Kind == NodeKind.Tabs && childTabAttr != "") {
+                int tabIdx = Html.ParseIntSafe(childTabAttr, 0);
+                HtmlTabGroup? grp = null;
+                for (int gi = 0; gi < tabGroups.Count; gi = gi + 1) {
+                    if (tabGroups[gi].Tabs == parentNode) { grp = tabGroups[gi]; break; }
+                }
+                if (grp == null) {
+                    grp = new HtmlTabGroup(parentNode);
+                    tabGroups.Add(grp);
+                    tabParents.Add(parentOf[wn.parent] != null ? parentOf[wn.parent]! : root);
+                }
+                grp.Panels.Add(node);
+                grp.TabIndices.Add(tabIdx);
+                parentOf[i] = parentNode;
+                continue;
+            }
+
+            if (parentNode != null) {
+                parentNode.Add(node);
+                parentOf[i] = parentNode;
             } else {
                 root.Add(node);
+                parentOf[i] = root;
             }
         }
+
+        // 将含 data-child-tab 面板的 <zan-tabs> 包装为 Column([Tabs, Panel0, Panel1...])，并保持 doc.NodesById 指向 Tabs 本体。
+        for (int gi = 0; gi < tabGroups.Count; gi = gi + 1) {
+            HtmlTabGroup grp = tabGroups[gi];
+            Node tabs = grp.Tabs;
+            Node host = tabParents[gi];
+            Node wrapper = new Node(NodeKind.Column);
+            wrapper.Flex = tabs.Flex > 0 ? tabs.Flex : 1;
+            wrapper.Gap = 6;
+            if (tabs.Style != null) {
+                NodeStyle ws = Html.EnsureStyle(wrapper);
+                ws.MinWidthPx = tabs.Style.MinWidthPx;
+                ws.MinHeightPx = tabs.Style.MinHeightPx;
+                ws.WidthPx = tabs.Style.WidthPx;
+            }
+            tabs.Flex = 0;
+            if (tabs.SelectedIndex < 0 && tabs.Items.Count > 0) { tabs.SelectedIndex = 0; }
+            wrapper.Add(tabs);
+            for (int pi = 0; pi < grp.Panels.Count; pi = pi + 1) {
+                Node panel = grp.Panels[pi];
+                if (panel.Flex <= 0) { panel.Flex = 1; }
+                wrapper.Add(panel);
+            }
+            int replaceIdx = -1;
+            for (int ci = 0; ci < host.Children.Count; ci = ci + 1) {
+                if (host.Children[ci] == tabs) { replaceIdx = ci; break; }
+            }
+            if (replaceIdx >= 0) {
+                host.Children[replaceIdx] = wrapper;
+            } else {
+                host.Add(wrapper);
+            }
+            doc.TabGroups.Add(grp);
+        }
+        doc.SyncTabGroups();
 
         if (root.Children.Count == 1 && (root.Children[0].Kind == NodeKind.Column || root.Children[0].Kind == NodeKind.Row || root.Children[0].Kind == NodeKind.Scroll)) {
             doc.Root = root.Children[0];
         }
         return doc;
+    }
+
+    private static NodeStyle EnsureStyle(Node node) {
+        if (node.Style == null) { node.Style = new NodeStyle(); }
+        return node.Style;
     }
 
     private static string Attr(WNode wn, string name) {
@@ -125,7 +197,18 @@ public class Html {
 
     private static int ParseIntSafe(string s, int fallback) {
         if (s == null || s == "") { return fallback; }
-        string t = s.Trim();
+        string t = s.Trim().ToLower();
+        if (t.StartsWith("var(") && t.EndsWith(")")) {
+            string vn = t.Substring(4, t.Length - 5).Trim();
+            if (vn == "--padding-small") { return 8; }
+            if (vn == "--padding-medium") { return 12; }
+            if (vn == "--padding-large") { return 16; }
+            if (vn == "--gap-small") { return 6; }
+            if (vn == "--gap-medium") { return 10; }
+            if (vn == "--gap-large") { return 16; }
+            if (vn == "--gap-tiny") { return 3; }
+            return fallback;
+        }
         if (t.EndsWith("px")) { t = t.Substring(0, t.Length - 2).Trim(); }
         int sign = 1;
         int i = 0;
@@ -203,7 +286,7 @@ public class Html {
             node = new Node(NodeKind.Textarea);
             node.Text = txt != "" ? txt : Html.Attr(wn, "value");
             node.Placeholder = Html.Attr(wn, "placeholder");
-        } else if (tag == "select" || tag == "selectbox") {
+        } else if (tag == "select" || tag == "selectbox" || tag == "flowselect") {
             node = new Node(NodeKind.Select);
             node.Placeholder = Html.Attr(wn, "placeholder");
             node.MultiSelect = Html.HasAttr(wn, "multiple");
@@ -235,7 +318,13 @@ public class Html {
             node = new Node(NodeKind.Progress);
             node.MaxValue = Html.ParseIntSafe(Html.Attr(wn, "max"), 100);
             node.Value = Html.ParseIntSafe(Html.Attr(wn, "value"), 0);
-        } else if (tag == "p" || tag == "span" || tag == "label" || tag == "h1" || tag == "h2" || tag == "h3" || tag == "h4" || tag == "h5" || tag == "h6" || tag == "li") {
+        } else if (tag == "h1" || tag == "h2" || tag == "h3") {
+            node = new Node(NodeKind.Heading);
+            node.Text = txt;
+            NodeStyle hs = Html.EnsureStyle(node);
+            hs.Bold = 1;
+            hs.FontSize = tag == "h1" ? 20 : (tag == "h2" ? 17 : 15);
+        } else if (tag == "p" || tag == "span" || tag == "label" || tag == "h4" || tag == "h5" || tag == "h6" || tag == "li") {
             node = new Node(NodeKind.Text);
             node.Text = txt;
         } else if (tag == "a") {
@@ -255,11 +344,16 @@ public class Html {
             node.Text = txt;
         } else if (tag == "row" || tag == "header" || tag == "footer" || tag == "nav" || tag == "toolstrip" || tag == "form-item" || tag == "commandbarhost" || tag == "pagetools") {
             node = new Node(NodeKind.Row);
-            node.Gap = 8;
+            node.Gap = 6;
+            if (tag == "pagetools") {
+                NodeStyle ps = Html.EnsureStyle(node);
+                ps.PadTop = 4; ps.PadBottom = 4; ps.PadLeft = 8; ps.PadRight = 8;
+                ps.AlignItems = 2;
+            }
         } else if (tag == "scrollcolumn" || tag == "scroll") {
             node = new Node(NodeKind.Scroll);
             node.Gap = 8;
-        } else if (tag == "card") {
+        } else if (tag == "card" || tag == "zan-panel" || tag == "form-group") {
             node = new Node(NodeKind.Card);
             node.Padding = 12;
             node.Gap = 8;
@@ -281,6 +375,9 @@ public class Html {
         if (Html.HasAttr(wn, "disabled") && Html.BoolAttr(wn, "disabled")) { node.Disabled = true; }
         if (Html.HasAttr(wn, "readonly") && Html.BoolAttr(wn, "readonly")) { node.ReadOnly = true; }
         if (Html.HasAttr(wn, "visible") && !Html.BoolAttr(wn, "visible")) { node.Visible = false; }
+        if (Html.HasAttr(wn, "wrap") && !Html.BoolAttr(wn, "wrap")) {
+            Html.EnsureStyle(node).NoWrap = true;
+        }
         string titleAttr = Html.Attr(wn, "title");
         if (titleAttr != "") { node.Tooltip = titleAttr; }
         string iconAttr = Html.Attr(wn, "icon");
@@ -308,27 +405,113 @@ public class Html {
                 node.Kind = NodeKind.Wrap;
             } else if (t == "flex-1") {
                 node.Flex = 1;
+            } else if (t == "shrink-0") {
+                if (node.Flex < 0) { node.Flex = 0; }
+            } else if (t == "gap-tiny" || t == "gap-1") {
+                node.Gap = 2;
             } else if (t == "gap-small") {
-                node.Gap = 4;
+                node.Gap = 6;
             } else if (t == "gap-medium") {
-                node.Gap = 8;
+                node.Gap = 10;
             } else if (t == "gap-large") {
                 node.Gap = 16;
-            } else if (t == "primary" && node.Kind == NodeKind.Button) {
-                node.Kind = NodeKind.PrimaryButton;
-            } else if (t == "secondary" && node.Kind == NodeKind.Button) {
-                node.Variant = "secondary";
+            } else if (t == "align-center") {
+                Html.EnsureStyle(node).AlignItems = 2;
+            } else if (t == "align-start") {
+                Html.EnsureStyle(node).AlignItems = 1;
+            } else if (t == "align-end") {
+                Html.EnsureStyle(node).AlignItems = 3;
+            } else if (t == "align-stretch") {
+                Html.EnsureStyle(node).AlignItems = 0;
+            } else if (t == "justify-center") {
+                Html.EnsureStyle(node).JustifyContent = 1;
+            } else if (t == "justify-end") {
+                Html.EnsureStyle(node).JustifyContent = 2;
+            } else if (t == "justify-between") {
+                Html.EnsureStyle(node).JustifyContent = 3;
+            } else if (t == "justify-around") {
+                Html.EnsureStyle(node).JustifyContent = 4;
+            } else if (t == "text-center") {
+                Html.EnsureStyle(node).TextAlign = 1;
+            } else if (t == "text-right") {
+                Html.EnsureStyle(node).TextAlign = 2;
+            } else if (t == "strong" || t == "font-bold" || t == "bold") {
+                Html.EnsureStyle(node).Bold = 1;
+            } else if (t == "font-large") {
+                Html.EnsureStyle(node).FontSize = 16;
+            } else if (t == "font-huge") {
+                Html.EnsureStyle(node).FontSize = 20;
+            } else if (t == "h1") {
+                if (node.Kind == NodeKind.Text || node.Kind == NodeKind.Muted) { node.Kind = NodeKind.Heading; }
+                NodeStyle st = Html.EnsureStyle(node);
+                st.FontSize = 20; st.Bold = 1;
+            } else if (t == "h2") {
+                if (node.Kind == NodeKind.Text || node.Kind == NodeKind.Muted) { node.Kind = NodeKind.Heading; }
+                NodeStyle st = Html.EnsureStyle(node);
+                st.FontSize = 17; st.Bold = 1;
+            } else if (t == "primary") {
+                if (node.Kind == NodeKind.Button) { node.Kind = NodeKind.PrimaryButton; }
+                else { node.Variant = "primary"; }
+            } else if (t == "secondary") {
+                if (node.Kind == NodeKind.Button) {
+                    if (node.Variant == "") { node.Variant = "secondary"; }
+                } else if (node.Kind == NodeKind.Text) {
+                    node.Kind = NodeKind.Muted;
+                }
+            } else if (t == "muted" || t == "caption") {
+                if (node.Kind == NodeKind.Text) { node.Kind = NodeKind.Muted; }
             } else if (t == "danger" || t == "error") {
                 node.Variant = "danger";
-            } else if (t == "text" && node.Kind == NodeKind.Button) {
+            } else if (t == "success") {
+                node.Variant = "success";
+            } else if (t == "warning") {
+                node.Variant = "warning";
+            } else if ((t == "text" || t == "ghost") && node.Kind == NodeKind.Button) {
                 node.Variant = "ghost";
             } else if (t == "small") {
                 node.Size = "sm";
-            } else if (t == "caption" && node.Kind == NodeKind.Text) {
-                node.Kind = NodeKind.Muted;
+                if (node.Kind == NodeKind.Card) {
+                    node.Padding = 8;
+                    node.Gap = 6;
+                } else if (node.Kind == NodeKind.Text || node.Kind == NodeKind.Muted) {
+                    NodeStyle st = Html.EnsureStyle(node);
+                    if (st.FontSize == 0) { st.FontSize = 12; }
+                }
+            } else if (t == "tiny") {
+                node.Size = "sm";
+                if (node.Kind == NodeKind.Text || node.Kind == NodeKind.Muted) {
+                    Html.EnsureStyle(node).FontSize = 11;
+                }
+            } else if (t == "large") {
+                node.Size = "lg";
+            } else if (t == "designgroup") {
+                NodeStyle st = Html.EnsureStyle(node);
+                st.PadTop = 4; st.PadBottom = 4; st.PadLeft = 8; st.PadRight = 8;
             } else if (t == "vertical") {
                 node.Vertical = true;
             }
+        }
+    }
+
+    private static void ApplyPaddingShorthand(Node node, string val) {
+        List<string> parts = val.Split(' ');
+        List<int> nums = new List<int>();
+        for (int i = 0; i < parts.Count; i = i + 1) {
+            string p = parts[i].Trim();
+            if (p == "") { continue; }
+            int v = Html.ParseIntSafe(p, -1);
+            if (v >= 0) { nums.Add(v); }
+        }
+        if (nums.Count == 1) {
+            node.Padding = nums[0];
+        } else if (nums.Count == 2) {
+            NodeStyle st = Html.EnsureStyle(node);
+            st.PadTop = nums[0]; st.PadBottom = nums[0];
+            st.PadLeft = nums[1]; st.PadRight = nums[1];
+        } else if (nums.Count >= 4) {
+            NodeStyle st = Html.EnsureStyle(node);
+            st.PadTop = nums[0]; st.PadRight = nums[1];
+            st.PadBottom = nums[2]; st.PadLeft = nums[3];
         }
     }
 
@@ -341,18 +524,85 @@ public class Html {
             if (colon <= 0) { continue; }
             string prop = d.Substring(0, colon).Trim().ToLower();
             string val = d.Substring(colon + 1).Trim().ToLower();
-            if (prop == "flex-direction" && val == "row" && node.Kind == NodeKind.Column) {
-                node.Kind = NodeKind.Row;
-            } else if (prop == "flex-direction" && val == "column" && node.Kind == NodeKind.Row) {
-                node.Kind = NodeKind.Column;
+            if (prop == "flex-direction") {
+                if (val == "row" && node.Kind == NodeKind.Column) { node.Kind = NodeKind.Row; }
+                else if (val == "column" && node.Kind == NodeKind.Row) { node.Kind = NodeKind.Column; }
+            } else if (prop == "flex-wrap" && val == "wrap") {
+                if (node.Kind == NodeKind.Row || node.Kind == NodeKind.Column) { node.Kind = NodeKind.Wrap; }
             } else if (prop == "gap") {
                 node.Gap = Html.ParseIntSafe(val, node.Gap);
             } else if (prop == "padding") {
-                node.Padding = Html.ParseIntSafe(val, node.Padding);
+                Html.ApplyPaddingShorthand(node, val);
+            } else if (prop == "padding-top") {
+                int pv = Html.ParseIntSafe(val, -1);
+                if (pv >= 0) { Html.EnsureStyle(node).PadTop = pv; }
+            } else if (prop == "padding-right") {
+                int pv = Html.ParseIntSafe(val, -1);
+                if (pv >= 0) { Html.EnsureStyle(node).PadRight = pv; }
+            } else if (prop == "padding-bottom") {
+                int pv = Html.ParseIntSafe(val, -1);
+                if (pv >= 0) { Html.EnsureStyle(node).PadBottom = pv; }
+            } else if (prop == "padding-left") {
+                int pv = Html.ParseIntSafe(val, -1);
+                if (pv >= 0) { Html.EnsureStyle(node).PadLeft = pv; }
+            } else if (prop == "width") {
+                if (val.EndsWith("%")) {
+                    int pct = Html.ParseIntSafe(val.Substring(0, val.Length - 1), 0);
+                    if (pct > 0) { Html.EnsureStyle(node).WidthPct = pct; }
+                } else {
+                    int wv = Html.ParseIntSafe(val, 0);
+                    if (wv > 0) { Html.EnsureStyle(node).WidthPx = wv; }
+                }
+            } else if (prop == "min-width") {
+                int wv = Html.ParseIntSafe(val, 0);
+                if (wv > 0) { Html.EnsureStyle(node).MinWidthPx = wv; }
+            } else if (prop == "max-width") {
+                int wv = Html.ParseIntSafe(val, 0);
+                if (wv > 0) { Html.EnsureStyle(node).MaxWidthPx = wv; }
             } else if (prop == "height") {
-                node.FixedHeight = Html.ParseIntSafe(val, node.FixedHeight);
-            } else if (prop == "flex") {
-                node.Flex = Html.ParseIntSafe(val, node.Flex);
+                if (val.EndsWith("%")) {
+                    int pct = Html.ParseIntSafe(val.Substring(0, val.Length - 1), 0);
+                    if (pct > 0) { Html.EnsureStyle(node).HeightPct = pct; }
+                } else {
+                    int hv = Html.ParseIntSafe(val, 0);
+                    if (hv > 0) { node.FixedHeight = hv; }
+                }
+            } else if (prop == "min-height") {
+                int hv = Html.ParseIntSafe(val, 0);
+                if (hv > 0) { Html.EnsureStyle(node).MinHeightPx = hv; }
+            } else if (prop == "max-height") {
+                int hv = Html.ParseIntSafe(val, 0);
+                if (hv > 0) { Html.EnsureStyle(node).MaxHeightPx = hv; }
+            } else if (prop == "flex" || prop == "flex-grow") {
+                int fv = Html.ParseIntSafe(val, -1);
+                if (fv >= 0) { node.Flex = fv; }
+            } else if (prop == "overflow-y" && (val == "auto" || val == "scroll")) {
+                if (node.Kind == NodeKind.Column) { node.Kind = NodeKind.Scroll; }
+            } else if (prop == "overflow") {
+                if (val == "hidden") { Html.EnsureStyle(node).OverflowHidden = true; }
+                else if ((val == "auto" || val == "scroll") && node.Kind == NodeKind.Column) { node.Kind = NodeKind.Scroll; }
+            } else if (prop == "white-space" && val == "nowrap") {
+                Html.EnsureStyle(node).NoWrap = true;
+            } else if (prop == "text-overflow" && val == "ellipsis") {
+                Html.EnsureStyle(node).TextOverflowEllipsis = true;
+            } else if (prop == "text-align") {
+                if (val == "center") { Html.EnsureStyle(node).TextAlign = 1; }
+                else if (val == "right") { Html.EnsureStyle(node).TextAlign = 2; }
+                else if (val == "left") { Html.EnsureStyle(node).TextAlign = 0; }
+            } else if (prop == "align-items") {
+                if (val == "center") { Html.EnsureStyle(node).AlignItems = 2; }
+                else if (val == "flex-start" || val == "start") { Html.EnsureStyle(node).AlignItems = 1; }
+                else if (val == "flex-end" || val == "end") { Html.EnsureStyle(node).AlignItems = 3; }
+            } else if (prop == "justify-content") {
+                if (val == "center") { Html.EnsureStyle(node).JustifyContent = 1; }
+                else if (val == "flex-end" || val == "end") { Html.EnsureStyle(node).JustifyContent = 2; }
+                else if (val == "space-between") { Html.EnsureStyle(node).JustifyContent = 3; }
+                else if (val == "space-around") { Html.EnsureStyle(node).JustifyContent = 4; }
+            } else if (prop == "font-size") {
+                int fs = Html.ParseIntSafe(val, 0);
+                if (fs > 0) { Html.EnsureStyle(node).FontSize = fs; }
+            } else if (prop == "font-weight") {
+                if (val == "bold" || val == "600" || val == "700" || val == "800") { Html.EnsureStyle(node).Bold = 1; }
             } else if (prop == "display" && val == "none") {
                 node.Visible = false;
             }
