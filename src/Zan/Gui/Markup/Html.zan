@@ -35,6 +35,7 @@ public class Html {
             }
         }
 
+        HtmlStylesheet sheet = new HtmlStylesheet(doc.Css);
         List<Node?> built = new List<Node?>();
         List<Node?> parentOf = new List<Node?>();
         for (int i = 0; i < parsed.nodes.Count; i = i + 1) {
@@ -72,12 +73,12 @@ public class Html {
                 continue;
             }
 
-            Node node = Html.CreateNodeForTag(wn, tag, handlers);
+            Node node = sheet.BuildNode(parsed.nodes, i, tag, handlers);
             built[i] = node;
 
             string id = Html.Attr(wn, "id");
             if (id == "") { id = Html.Attr(wn, "data-id"); }
-            if (id == "") { id = Html.Attr(wn, "name"); }
+            if (id == "" && tag != "iconview" && tag != "icon") { id = Html.Attr(wn, "name"); }
             if (id != "") { node.Id = id; doc.NodesById[id] = node; }
 
             Html.CollectBindings(doc, node, wn, tag);
@@ -153,6 +154,7 @@ public class Html {
         if (root.Children.Count == 1 && (root.Children[0].Kind == NodeKind.Column || root.Children[0].Kind == NodeKind.Row || root.Children[0].Kind == NodeKind.Scroll)) {
             doc.Root = root.Children[0];
         }
+        sheet.Attach(doc.Root);
         HtmlCssAnim.ApplyAll(doc.Css, parsed.nodes, built);
         return doc;
     }
@@ -162,7 +164,7 @@ public class Html {
         return node.Style;
     }
 
-    private static string Attr(WNode wn, string name) {
+    internal static string Attr(WNode wn, string name) {
         string low = name.ToLower();
         for (int i = 0; i < wn.attrs.Count; i = i + 1) {
             if (wn.attrs[i].name.ToLower() == low) { return wn.attrs[i].val; }
@@ -196,11 +198,25 @@ public class Html {
         return acc.Trim();
     }
 
-    private static int ParseIntSafe(string s, int fallback) {
+    internal static int ParseIntSafe(string s, int fallback) {
         if (s == null || s == "") { return fallback; }
         string t = s.Trim().ToLower();
         if (t.StartsWith("var(") && t.EndsWith(")")) {
             string vn = t.Substring(4, t.Length - 5).Trim();
+            if (vn == "--space-xs") { return 4; }
+            if (vn == "--space-s") { return 6; }
+            if (vn == "--space-sm") { return 8; }
+            if (vn == "--space-m") { return 12; }
+            if (vn == "--space-l") { return 16; }
+            if (vn == "--space-xl") { return 24; }
+            if (vn == "--font-size-small") { return 13; }
+            if (vn == "--font-size-medium") { return 14; }
+            if (vn == "--font-size-large") { return 16; }
+            if (vn == "--font-size-huge") { return 20; }
+            if (vn == "--height-medium") { return 28; }
+            if (vn == "--height-large") { return 32; }
+            if (vn == "--radius-small") { return 2; }
+            if (vn == "--radius-medium") { return 4; }
             if (vn == "--padding-small") { return 8; }
             if (vn == "--padding-medium") { return 12; }
             if (vn == "--padding-large") { return 16; }
@@ -246,11 +262,17 @@ public class Html {
         }
     }
 
-    private static Node CreateNodeForTag(WNode wn, string tag, HtmlHandlers? handlers) {
+    internal static Node CreateNodeForTag(WNode wn, string tag, HtmlHandlers? handlers, string rules = "") {
         string txt = Html.CollectDirectText(wn);
         Node node = new Node(NodeKind.Column);
 
-        if (tag == "button") {
+        if (tag == "iconview" || tag == "icon") {
+            node = new Node(NodeKind.Icon);
+            node.Text = Html.Attr(wn, "name");
+            if (node.Text == "") { node.Text = Html.Attr(wn, "icon"); }
+            int box = Html.ParseIntSafe(Html.Attr(wn, "box"), 0);
+            if (box > 0) { node.FixedHeight = box; Html.EnsureStyle(node).WidthPx = box; }
+        } else if (tag == "button") {
             node = new Node(NodeKind.Button);
             node.Text = txt;
         } else if (tag == "input") {
@@ -387,6 +409,7 @@ public class Html {
         if (variant != "") { node.Variant = variant; }
 
         Html.ApplyClassHints(node, Html.Attr(wn, "class"));
+        Html.ApplyInlineStyle(node, rules, true);
         Html.ApplyInlineStyle(node, Html.Attr(wn, "style"));
         Html.WireHandlers(node, wn, handlers);
         return node;
@@ -544,7 +567,7 @@ public class Html {
         }
     }
 
-    private static void ApplyInlineStyle(Node node, string style) {
+    private static void ApplyInlineStyle(Node node, string style, bool stylesheet = false) {
         if (style == null || style == "") { return; }
         List<string> decls = style.Split(';');
         for (int i = 0; i < decls.Count; i = i + 1) {
@@ -555,8 +578,13 @@ public class Html {
             string rawVal = d.Substring(colon + 1).Trim();
             string val = rawVal.ToLower();
             if (prop == "display") {
-                if (val == "none") { node.Visible = false; }
-                else if ((val == "grid" || val == "inline-grid") && (node.Kind == NodeKind.Column || node.Kind == NodeKind.Row)) {
+                if (val == "none") {
+                    if (stylesheet) { Html.EnsureStyle(node).Hidden = true; }
+                    else { node.Visible = false; }
+                } else {
+                    if (node.Style != null) { node.Style!.Hidden = false; }
+                }
+                if ((val == "grid" || val == "inline-grid") && (node.Kind == NodeKind.Column || node.Kind == NodeKind.Row)) {
                     node.Kind = NodeKind.Grid;
                 } else if ((val == "flex" || val == "inline-flex") && Html.EnsureStyle(node).FlexDirection == 0 && (node.Kind == NodeKind.Column || node.Kind == NodeKind.Row)) {
                     Html.EnsureStyle(node).FlexDirection = 1;
@@ -715,6 +743,23 @@ public class Html {
                 else if (val == "flex-end" || val == "end") { Html.EnsureStyle(node).JustifyContent = 2; }
                 else if (val == "space-between") { Html.EnsureStyle(node).JustifyContent = 3; }
                 else if (val == "space-around") { Html.EnsureStyle(node).JustifyContent = 4; }
+            } else if (prop == "border-radius") {
+                int radius = Html.ParseIntSafe(val, -1);
+                if (radius >= 0) { Html.EnsureStyle(node).Radius = radius; }
+            } else if (prop == "background" || prop == "background-color" || prop == "color" || prop == "border-color") {
+                int argb = 0;
+                if (RuntimeThemeLoader.TryParseColor(val, out argb)) {
+                    if (prop == "color") { Html.EnsureStyle(node).Color = argb; }
+                    else if (prop == "border-color") { Html.EnsureStyle(node).BorderColor = argb; }
+                    else { Html.EnsureStyle(node).Bg = argb; }
+                }
+            } else if (prop == "border") {
+                int width = Html.ParseIntSafe(val, -1);
+                if (width >= 0) { Html.EnsureStyle(node).BorderWidth = width; }
+                int argb = 0;
+                if (RuntimeThemeLoader.TryParseColor(val.Substring(val.LastIndexOf(' ') + 1), out argb)) {
+                    Html.EnsureStyle(node).BorderColor = argb;
+                }
             } else if (prop == "font-size") {
                 int fs = Html.ParseIntSafe(val, 0);
                 if (fs > 0) { Html.EnsureStyle(node).FontSize = fs; }

@@ -1,0 +1,103 @@
+using System.Collections.Generic;
+using Zan.Gui.Core;
+
+namespace Zan.Gui.Markup;
+
+internal class HtmlStyleTarget {
+    public weak Node? Target;
+    public WNode Source;
+    private List<HtmlStyleRule> rules;
+    private string applied;
+    private NodeKind lastKind;
+    private int lastHeight;
+    private int lastFlex;
+    private int lastPadding;
+    private int lastGap;
+    private NodeStyle? previous;
+
+    public HtmlStyleTarget(Node target, WNode source, List<HtmlStyleRule> rules, string initial) {
+        this.Target = target;
+        this.Source = source;
+        this.rules = rules;
+        this.applied = initial;
+        this.Remember(target);
+    }
+
+    private void Remember(Node n) {
+        this.lastKind = n.Kind;
+        this.lastHeight = n.FixedHeight;
+        this.lastFlex = n.Flex;
+        this.lastPadding = n.Padding;
+        this.lastGap = n.Gap;
+    }
+
+    public void Apply(int width, int height) {
+        Node? n = this.Target;
+        if (n == null) { return; }
+        string active = "";
+        foreach (HtmlStyleRule rule in this.rules) {
+            if (rule.Active(width, height)) { active = active + rule.Declarations + ";"; }
+        }
+        if (this.applied == active) { return; }
+        // Lazily reconstruct the CSS baseline. The live style can already have
+        // animation, theme or application overrides by the first layout.
+        if (this.previous == null) {
+            Node baseline = Html.CreateNodeForTag(this.Source, this.Source.tag, null, this.applied);
+            this.previous = baseline.Style ?? new NodeStyle();
+        }
+        this.applied = active;
+        // Recompute from original attributes to undo rules that no longer match.
+        // Keep live input, selection, event subscriptions and programmatic visibility.
+        Node fresh = Html.CreateNodeForTag(this.Source, this.Source.tag, null, active);
+        if (n.Kind == this.lastKind) { n.Kind = fresh.Kind; }
+        if (n.FixedHeight == this.lastHeight) { n.FixedHeight = fresh.FixedHeight; }
+        if (n.Flex == this.lastFlex) { n.Flex = fresh.Flex; }
+        if (n.Padding == this.lastPadding) { n.Padding = fresh.Padding; }
+        if (n.Gap == this.lastGap) { n.Gap = fresh.Gap; }
+        NodeStyle next = fresh.Style ?? new NodeStyle();
+        if (n.Style == null) { n.Style = new NodeStyle(); }
+        this.MergeStyle(n.Style!, this.previous!, next);
+        this.previous = next;
+        this.Remember(fresh);
+    }
+
+    // Only CSS-owned fields participate. Preserve the live object and all other state.
+    private void MergeStyle(NodeStyle live, NodeStyle old, NodeStyle next) {
+        if (live.AlignItems == old.AlignItems) { live.AlignItems = next.AlignItems; }
+        if (live.Bg == old.Bg) { live.Bg = next.Bg; }
+        if (live.Bold == old.Bold) { live.Bold = next.Bold; }
+        if (live.BorderColor == old.BorderColor) { live.BorderColor = next.BorderColor; }
+        if (live.BorderWidth == old.BorderWidth) { live.BorderWidth = next.BorderWidth; }
+        if (live.ColGap == old.ColGap) { live.ColGap = next.ColGap; }
+        if (live.Color == old.Color) { live.Color = next.Color; }
+        if (live.FlexDirection == old.FlexDirection) { live.FlexDirection = next.FlexDirection; }
+        if (live.FontSize == old.FontSize) { live.FontSize = next.FontSize; }
+        if (live.GridColSpan == old.GridColSpan) { live.GridColSpan = next.GridColSpan; }
+        if (live.GridTemplateCols == old.GridTemplateCols) { live.GridTemplateCols = next.GridTemplateCols; }
+        if (live.HeightPct == old.HeightPct) { live.HeightPct = next.HeightPct; }
+        if (live.Hidden == old.Hidden) { live.Hidden = next.Hidden; }
+        if (live.JustifyContent == old.JustifyContent) { live.JustifyContent = next.JustifyContent; }
+        if (live.MarginBottom == old.MarginBottom) { live.MarginBottom = next.MarginBottom; }
+        if (live.MarginLeft == old.MarginLeft) { live.MarginLeft = next.MarginLeft; }
+        if (live.MarginRight == old.MarginRight) { live.MarginRight = next.MarginRight; }
+        if (live.MarginTop == old.MarginTop) { live.MarginTop = next.MarginTop; }
+        if (live.MaxHeightPx == old.MaxHeightPx) { live.MaxHeightPx = next.MaxHeightPx; }
+        if (live.MaxWidthPx == old.MaxWidthPx) { live.MaxWidthPx = next.MaxWidthPx; }
+        if (live.MinHeightPx == old.MinHeightPx) { live.MinHeightPx = next.MinHeightPx; }
+        if (live.MinWidthPx == old.MinWidthPx) { live.MinWidthPx = next.MinWidthPx; }
+        if (live.NoShrink == old.NoShrink) { live.NoShrink = next.NoShrink; }
+        if (live.NoWrap == old.NoWrap) { live.NoWrap = next.NoWrap; }
+        if (live.OverflowHidden == old.OverflowHidden) { live.OverflowHidden = next.OverflowHidden; }
+        if (live.OverflowMode == old.OverflowMode) { live.OverflowMode = next.OverflowMode; }
+        if (live.PadBottom == old.PadBottom) { live.PadBottom = next.PadBottom; }
+        if (live.PadLeft == old.PadLeft) { live.PadLeft = next.PadLeft; }
+        if (live.PadRight == old.PadRight) { live.PadRight = next.PadRight; }
+        if (live.PadTop == old.PadTop) { live.PadTop = next.PadTop; }
+        if (live.Radius == old.Radius) { live.Radius = next.Radius; }
+        if (live.RowGap == old.RowGap) { live.RowGap = next.RowGap; }
+        if (live.TextAlign == old.TextAlign) { live.TextAlign = next.TextAlign; }
+        if (live.TextOverflowEllipsis == old.TextOverflowEllipsis) { live.TextOverflowEllipsis = next.TextOverflowEllipsis; }
+        if (live.WidthPct == old.WidthPct) { live.WidthPct = next.WidthPct; }
+        if (live.WidthPx == old.WidthPx) { live.WidthPx = next.WidthPx; }
+    }
+}

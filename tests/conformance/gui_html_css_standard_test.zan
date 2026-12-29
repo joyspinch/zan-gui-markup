@@ -43,6 +43,35 @@ class Program {
 
         doc.Root.Layout(0, 0, 640, 480, 100);
         doc.DisposeBindings();
+
+        string responsive = "<style>/* sample */ .host {gap:var(--space-m)} #main {gap:16px}"
+            + ".host {gap:2px} .host > input.field {height:36px} .host .gone {display:none}"
+            + "@media (min-width:640px) {.host {flex-direction:row} .host > input.field {height:48px}}"
+            + "@media (max-width:639px) {.logo {display:none}}"
+            + "</style><body class='host' id='main'><input id='edit' class='field'/>"
+            + "<iconview class='logo' id='logo' name='folder' box='18'/>"
+            + "<label id='inline' style='height:32px' class='field'>OK</label></body>";
+        HtmlDoc page = Html.Build(responsive);
+        Node edit = page.ById("edit")!;
+        Node logo = page.ById("logo")!;
+        Check(page.Root.Gap == 16 && edit.FixedHeight == 36, "style block and specificity");
+        Check(logo.Kind == NodeKind.Icon && logo.Text == "folder", "iconview resolves by name");
+        edit.Text = "unchanged";
+        edit.Style = new NodeStyle();
+        edit.Style!.AnimDurationMs = 320;
+        edit.Style!.Color = 12345;
+        foreach (int dpi in new int[] {100, 125, 150, 200}) {
+            page.Root.Layout(0, 0, 640 * dpi / 100, 400 * dpi / 100, dpi);
+            Check(page.Root.Kind == NodeKind.Row && edit.FixedHeight == 48, "wide layout");
+            Check(logo.W > 0 && logo.H > 0, "icon visible");
+            page.Root.Layout(0, 0, 639 * dpi / 100, 400 * dpi / 100, dpi);
+            Check(page.Root.Kind == NodeKind.Column && edit.FixedHeight == 36, "narrow layout");
+            Check(logo.W == 0 && edit.Text == "unchanged", "media hide and preserve value");
+            page.Root.Layout(0, 0, 800 * dpi / 100, 400 * dpi / 100, dpi);
+            Check(logo.W > 0 && edit.Text == "unchanged", "restore");
+            Check(edit.Style!.AnimDurationMs == 320 && edit.Style!.Color == 12345, "live style preserved");
+        }
+        page.DisposeBindings();
         Console.WriteLine("gui_html_css_standard_test: ok");
         return 0;
     }

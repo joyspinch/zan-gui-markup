@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui.Core;
+
+namespace Zan.Gui.Markup;
+
+// Runtime Html.Build path. Match selectors once and revisit only media targets on resize.
+internal class HtmlStylesheet {
+    private List<HtmlStyleRule> rules = new List<HtmlStyleRule>();
+    private List<HtmlStyleTarget> targets = new List<HtmlStyleTarget>();
+    private int width = -1;
+    private int height = -1;
+
+    public HtmlStylesheet(string css) {
+        if (css != "") { this.Parse(HtmlCssAnim.StripComments(css), "", 0); }
+    }
+
+    public Node BuildNode(List<WNode> nodes, int index, string tag, HtmlHandlers? handlers) {
+        WNode source = nodes[index];
+        string initial = "";
+        bool responsive = false;
+        List<HtmlStyleRule>? matched = null;
+        foreach (HtmlStyleRule rule in this.rules) {
+            if (!rule.Matches(nodes, index)) { continue; }
+            if (matched == null) { matched = new List<HtmlStyleRule>(); }
+            matched!.Add(rule);
+            if (rule.Feature == "") { initial = initial + rule.Declarations + ";"; }
+            else { responsive = true; }
+        }
+        Node node = Html.CreateNodeForTag(source, tag, handlers, initial);
+        if (responsive && matched != null) {
+            this.targets.Add(new HtmlStyleTarget(node, source, matched, initial));
+        }
+        return node;
+    }
+
+    public void Attach(Node root) {
+        if (this.targets.Count > 0) { root.OnLayoutViewport = this.Resize; }
+    }
+
+    private void Resize(int w, int h) {
+        if (w == this.width && h == this.height) { return; }
+        bool changed = false;
+        foreach (HtmlStyleRule rule in this.rules) {
+            if (rule.Active(w, h) != rule.Active(this.width, this.height)) { changed = true; break; }
+        }
+        this.width = w;
+        this.height = h;
+        if (!changed) { return; }
+        foreach (HtmlStyleTarget t in this.targets) { t.Apply(w, h); }
+    }
+
+    private void Parse(string css, string feature, int limit) {
+        int pos = 0;
+        while (pos < css.Length) {
+            int left = css.IndexOf("{", pos);
+            if (left < 0) { break; }
+            int right = HtmlCssAnim.FindMatchingBrace(css, left);
+            if (right < 0) { break; }
+            string header = css.Substring(pos, left - pos).Trim();
+            string body = css.Substring(left + 1, right - left - 1);
+            pos = right + 1;
+            if (header.StartsWith("@")) {
+                if (!header.StartsWith("@media") || feature != "") { continue; }
+                string query = header.Substring(6).Trim().ToLower();
+                int colon = query.IndexOf(':');
+                if (!query.StartsWith("(") || !query.EndsWith(")") || colon < 2) { continue; }
+                string key = query.Substring(1, colon - 1).Trim();
+                string value = query.Substring(colon + 1, query.Length - colon - 2).Trim();
+                if (!value.EndsWith("px") || value.Contains(")")) { continue; }
+                int px = Html.ParseIntSafe(value, -1);
+                if (px >= 0) { this.Parse(body, key, px); }
+                continue;
+            }
+            foreach (string selector in header.Split(',')) {
+                HtmlStyleRule rule = new HtmlStyleRule();
+                if (!rule.Parse(selector)) { continue; }
+                rule.Feature = feature;
+                rule.Limit = limit;
+                rule.Declarations = body;
+                int i = this.rules.Count;
+                while (i > 0 && this.rules[i - 1].Weight > rule.Weight) { i = i - 1; }
+                this.rules.Insert(i, rule);
+            }
+        }
+    }
+}

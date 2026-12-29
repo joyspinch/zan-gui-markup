@@ -1,0 +1,77 @@
+using System;
+using System.Collections.Generic;
+
+namespace Zan.Gui.Markup;
+
+// One selector per rule. Sort once, then bind only matching declarations to each node.
+internal class HtmlStyleRule {
+    public List<string> Parts = new List<string>();
+    public int Weight;
+    public string Declarations = "";
+    public string Feature = "";
+    public int Limit;
+
+    public bool Active(int width, int height) {
+        if (this.Feature == "") { return true; }
+        if (width < 0) { return false; }
+        if (this.Feature == "min-width") { return width >= this.Limit; }
+        if (this.Feature == "max-width") { return width <= this.Limit; }
+        if (this.Feature == "min-height") { return height >= this.Limit; }
+        if (this.Feature == "max-height") { return height <= this.Limit; }
+        return false;
+    }
+
+    public bool Parse(string selector) {
+        string normalized = selector.Replace(">", " > ").Replace("\n", " ").Replace("\r", " ").Replace("\t", " ");
+        foreach (string part in normalized.Split(' ')) {
+            if (part == "") { continue; }
+            if (part != ">") {
+                if (part[0] != '.' && part[0] != '#' && part[0] != '*') { this.Weight = this.Weight + 1; }
+                for (int i = 0; i < part.Length; i = i + 1) {
+                    char c = part[i];
+                    if (c == '#') { this.Weight = this.Weight + 10000; }
+                    else if (c == '.') { this.Weight = this.Weight + 100; }
+                    else if (c == ':' || c == '[' || c == '+' || c == '~') { return false; }
+                }
+            }
+            this.Parts.Add(part);
+        }
+        return this.Parts.Count > 0 && this.Parts[0] != ">" && this.Parts[this.Parts.Count - 1] != ">";
+    }
+
+    private static bool MatchesPart(WNode node, string part) {
+        int start = 0;
+        while (start < part.Length) {
+            int end = start + 1;
+            while (end < part.Length && part[end] != '.' && part[end] != '#') { end = end + 1; }
+            string token = part.Substring(start, end - start);
+            if (token[0] == '#') {
+                if (token.Length < 2 || Html.Attr(node, "id") != token.Substring(1)) { return false; }
+            } else if (token[0] == '.') {
+                string cls = " " + Html.Attr(node, "class").Replace("\t", " ").Replace("\n", " ").Replace("\r", " ") + " ";
+                if (token.Length < 2 || !cls.Contains(" " + token.Substring(1) + " ")) { return false; }
+            } else if (token != "*" && token.ToLower() != node.tag) { return false; }
+            start = end;
+        }
+        return true;
+    }
+
+    public bool Matches(List<WNode> nodes, int idx) {
+        int last = this.Parts.Count - 1;
+        if (!HtmlStyleRule.MatchesPart(nodes[idx], this.Parts[last])) { return false; }
+        for (int i = last - 1; i >= 0; i = i - 1) {
+            bool direct = this.Parts[i] == ">";
+            if (direct) { i = i - 1; }
+            if (i < 0) { return false; }
+            int parent = nodes[idx].parent;
+            while (parent >= 0 && parent < idx && !HtmlStyleRule.MatchesPart(nodes[parent], this.Parts[i])) {
+                if (direct) { return false; }
+                idx = parent;
+                parent = nodes[idx].parent;
+            }
+            if (parent < 0 || parent >= idx) { return false; }
+            idx = parent;
+        }
+        return true;
+    }
+}
