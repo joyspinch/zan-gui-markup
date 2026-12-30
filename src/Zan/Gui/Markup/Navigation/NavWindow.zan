@@ -1,13 +1,8 @@
-using System;
-using System.Threading;
 using Zan.Json;
 using Zan.Gui.Markup.Forms;
 
 namespace Zan.Gui.Markup.Navigation;
 
-public delegate void NavEnterHandler(NavWindow? win, JsonValue? args);
-public delegate bool NavLeaveGuard(string fromRoute, string toRoute);
-public delegate JsonValue NavLoaderFn(JsonValue? args, CancellationToken token);
 
 // 路由页面基类（继承 ChildWindow，支持路由参数、进入/离开生命周期与异步数据加载回调）。
 public class NavWindow : ChildWindow {

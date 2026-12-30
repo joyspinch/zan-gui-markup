@@ -1,0 +1,5 @@
+using Zan.Json;
+
+namespace Zan.Gui.Markup.Navigation;
+
+public delegate void NavEnterHandler(NavWindow? win, JsonValue? args);

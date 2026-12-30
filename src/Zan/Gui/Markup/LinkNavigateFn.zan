@@ -1,0 +1,4 @@
+
+namespace Zan.Gui.Markup;
+
+public delegate bool LinkNavigateFn(string url);

@@ -1,0 +1,24 @@
+using Zan.Gui.Core;
+
+namespace Zan.Gui.Markup;
+
+// 声明式数据绑定项（:text / bind / :visible / :disabled / :checked）。
+public class HtmlBinding {
+    public Node Target;
+    public string Prop = "";
+    public string Field = "";
+    public string RadioValue = "";
+    internal int FieldIdx = -1;
+    internal string FieldType = "";
+    internal bool Initialized = false;
+    internal string LastText = "";
+    internal bool LastBool = false;
+    internal int LastInt = 0;
+
+    public HtmlBinding(Node target, string prop, string field, string radioValue = "") {
+        this.Target = target;
+        this.Prop = prop;
+        this.Field = field;
+        this.RadioValue = radioValue;
+    }
+}

@@ -5,7 +5,6 @@ using Zan.Gui.Core;
 
 namespace Zan.Gui.Markup;
 
-public delegate bool LinkNavigateFn(string url);
 
 // 声明式 HTML/CSS 到 Zan.Gui Node 树编译器。
 public class Html {

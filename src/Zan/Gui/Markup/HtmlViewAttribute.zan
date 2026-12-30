@@ -1,4 +1,3 @@
-using System;
 namespace Zan.Gui.Markup;
 
 // 声明式静态 HTML 视图编译期注解：标注在 partial class 上，由 zan-gui-aot

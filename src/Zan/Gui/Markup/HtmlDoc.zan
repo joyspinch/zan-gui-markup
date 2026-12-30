@@ -4,37 +4,6 @@ using Zan.Gui.Core;
 
 namespace Zan.Gui.Markup;
 
-// 声明式数据绑定项（:text / bind / :visible / :disabled / :checked）。
-public class HtmlBinding {
-    public Node Target;
-    public string Prop = "";
-    public string Field = "";
-    public string RadioValue = "";
-    internal int FieldIdx = -1;
-    internal string FieldType = "";
-    internal bool Initialized = false;
-    internal string LastText = "";
-    internal bool LastBool = false;
-    internal int LastInt = 0;
-
-    public HtmlBinding(Node target, string prop, string field, string radioValue = "") {
-        this.Target = target;
-        this.Prop = prop;
-        this.Field = field;
-        this.RadioValue = radioValue;
-    }
-}
-
-// 选项卡与对应内容面板的同步组（处理 <zan-tabs> + data-child-tab="N"）。
-public class HtmlTabGroup {
-    public Node Tabs;
-    public List<Node> Panels = new List<Node>();
-    public List<int> TabIndices = new List<int>();
-
-    public HtmlTabGroup(Node tabs) {
-        this.Tabs = tabs;
-    }
-}
 
 // 已编译的 HTML 文档（持有 Node 根节点、按 id/name 索引的节点字典、数据绑定列表与原始样式表）。
 public class HtmlDoc {

@@ -1,0 +1,4 @@
+
+namespace Zan.Gui.Markup.Navigation;
+
+public delegate bool NavLeaveGuard(string fromRoute, string toRoute);

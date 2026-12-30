@@ -1,0 +1,15 @@
+using System.Collections.Generic;
+using Zan.Gui.Core;
+
+namespace Zan.Gui.Markup;
+
+// 选项卡与对应内容面板的同步组（处理 <zan-tabs> + data-child-tab="N"）。
+public class HtmlTabGroup {
+    public Node Tabs;
+    public List<Node> Panels = new List<Node>();
+    public List<int> TabIndices = new List<int>();
+
+    public HtmlTabGroup(Node tabs) {
+        this.Tabs = tabs;
+    }
+}
