@@ -125,10 +125,13 @@ public class Html {
             wrapper.Flex = tabs.Flex > 0 ? tabs.Flex : 1;
             wrapper.Gap = 6;
             if (tabs.Style != null) {
-                NodeStyle ws = Html.EnsureStyle(wrapper);
-                ws.MinWidthPx = tabs.Style.MinWidthPx;
-                ws.MinHeightPx = tabs.Style.MinHeightPx;
-                ws.WidthPx = tabs.Style.WidthPx;
+                NodeStyle? ts = tabs.Style;
+                if (ts != null) {
+                    NodeStyle ws = Html.EnsureStyle(wrapper);
+                    ws.MinWidthPx = ts.MinWidthPx;
+                    ws.MinHeightPx = ts.MinHeightPx;
+                    ws.WidthPx = ts.WidthPx;
+                }
             }
             tabs.Flex = 0;
             if (tabs.SelectedIndex < 0 && tabs.Items.Count > 0) { tabs.SelectedIndex = 0; }
@@ -160,8 +163,12 @@ public class Html {
     }
 
     private static NodeStyle EnsureStyle(Node node) {
-        if (node.Style == null) { node.Style = new NodeStyle(); }
-        return node.Style;
+        NodeStyle? s = node.Style;
+        if (s == null) {
+            s = new NodeStyle();
+            node.Style = s;
+        }
+        return s;
     }
 
     internal static string Attr(WNode wn, string name) {
