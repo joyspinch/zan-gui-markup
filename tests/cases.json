@@ -256,6 +256,10 @@
   },
   "diag_docapp_no_entry": {
     "error": "undefined (reference to [`'](WinMain|main)'|symbol: (WinMain|main)([^a-zA-Z0-9_]|$))|\"_main\", referenced from:",
+    "src": "tests/gui/docapp_no_entry_neg.zan"
+  },
+  "conformance_gui_docapp_empty": {
+    "arc": true,
     "src": "tests/gui/docapp_no_entry.zan"
   },
   "gui_declarative_html_modern_test": {

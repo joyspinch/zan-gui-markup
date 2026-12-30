@@ -1,0 +1,9 @@
+using Zan.Gui.Core;
+using Zan.Gui.Markup;
+
+// 真正的无入口负例：不含 Main，链接阶段必须报未定义入口。
+class NoEntryHelper {
+    public static HtmlDoc BuildEmpty() {
+        return Html.Build("", null, "");
+    }
+}
