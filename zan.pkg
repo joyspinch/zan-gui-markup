@@ -4,7 +4,6 @@ version = "2.0.0"
 description = "Declarative HTML/CSS document parser, Form shell, and Navigation router for Zan.Gui 2.0"
 author = "Zan Team"
 license = "LicenseRef-Zan-MIT-Custom"
-generator = "zan-gui-aot"
 capabilities = ["Clipboard", "File", "Native", "Process"]
 
 [dependencies]
